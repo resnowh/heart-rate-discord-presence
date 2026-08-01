@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "heart-rate-discord-presence"
+version = "0.1.0"
+description = "Windows desktop heart-rate display using Discord Rich Presence"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "Heart Rate Discord Presence contributors" }]
+dependencies = [
+    "pypresence>=4.6,<5",
+]
+
+[project.scripts]
+heart-rate-presence = "heart_rate_presence.__main__:main"
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+addopts = "-ra"
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+extend-exclude = [".tmp"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "LOG"]

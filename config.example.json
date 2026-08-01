@@ -1,0 +1,7 @@
+{
+  "discord_client_id": "",
+  "mock_mode": true,
+  "minimum_bpm": 30,
+  "maximum_bpm": 240,
+  "clear_presence_on_exit": true
+}
