@@ -14,6 +14,14 @@ dependencies = [
     "pypresence>=4.6,<5",
 ]
 
+[project.optional-dependencies]
+qt = [
+    "PySide6>=6.10,<7",
+]
+ble = [
+    "bleak>=3.0,<4",
+]
+
 [project.scripts]
 heart-rate-presence = "heart_rate_presence.__main__:main"
 
@@ -22,6 +30,9 @@ package-dir = { "" = "src" }
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+"heart_rate_presence.locales" = ["*.json"]
 
 [tool.pytest.ini_options]
 addopts = "-ra"

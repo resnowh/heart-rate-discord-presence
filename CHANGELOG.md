@@ -4,6 +4,80 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- Technology-independent `HeartRateReading` model with source identity,
+  timestamp, optional RR intervals, and optional battery percentage.
+- Lifecycle contracts for heart-rate Providers and Outputs.
+- Simplified Chinese, English, and Japanese JSON localization resources with
+  English fallback.
+- Independent GUI and Discord output language configuration.
+- A framework-neutral `SourceCoordinator` with temporary manual takeover and
+  normal-source restoration semantics.
+- Read-only BLE probes and verified Xiaomi Smart Band 10 NFC standard Heart
+  Rate Service findings.
+- `StandardBleHeartRateProvider` with an injected transport boundary, standard
+  8/16-bit Heart Rate Measurement parsing, and a Bleak transport.
+- `SerializedHeartRateOutput`, which keeps the complete Discord RPC lifecycle
+  on one dedicated worker thread when readings arrive from Bleak callbacks.
+- A production PySide6 presenter and application entry that compose the
+  verified BLE Provider, core service, serialized output, and Discord adapter
+  without placing business logic in the window.
+- Background Qt command and snapshot execution, runtime Chinese/English/Japanese
+  switching, automatic startup, Pause/Resume, tray lifecycle, and safe cleanup.
+- Bounded BLE discovery with three 8-second scans, 2-second intervals, and a
+  60-second post-disconnect reconnect interval.
+- Session-local device identity pinning, Provider status callbacks, immediate
+  current-BPM/Presence clearing on disconnect, and new-reading-only recovery.
+- A cancelable 10-second Service stale timer that treats BPM `0` as valid,
+  invalidates expired output routes, clears Presence, and exposes localized Qt
+  stale state without affecting manual debug input.
+- A separate PySide6 manual-debug window with default 80 BPM, synchronized
+  0–300 slider/text input, explicit Update/Enter publishing, continuous physical
+  monitoring, and safe restoration or clearing when the window closes.
+- A reproducible independently named PyInstaller PySide6 `onedir` test build
+  with explicit language resources, Qt platform plugins, Bleak collection,
+  Conda runtime DLL validation, and real packaged BLE-to-Discord smoke
+  acceptance.
+- A globe language button with a direct checked menu for Simplified Chinese,
+  English, and Japanese, replacing the previous cycle-through text button.
+- Tests for the new domain model, provider lifecycle, output isolation,
+  localization, source coordination, and backward-compatible configuration
+  loading.
+
+### Changed
+
+- Manual input now produces a domain reading instead of passing a bare integer
+  through the core.
+- `HeartRateService` depends on the generic output contract while the Discord
+  adapter retains its v0.1 compatibility methods.
+- Tkinter and Discord user-facing strings now come from UTF-8 localization
+  resources, removing the previously corrupted visible text.
+- PyInstaller configuration now includes localization JSON files.
+- New sessions default to `80 BPM`; the default accepted range is now `0–300`.
+- Xiaomi Smart Band 10 discovery uses advertised `0x180D` plus a normalized
+  device-name match instead of Xiaomi vendor identifiers alone.
+- Automatic Provider callbacks are validated, routed through
+  `SourceCoordinator`, and published without duplicating manual updates.
+- Streaming Providers can use `HeartRateService` without implementing manual
+  `submit_bpm` or `clear` methods.
+- Pause clears Presence while acquisition continues; Resume publishes the
+  newest routed reading without manual updates implicitly resuming output.
+- The production BLE Provider-to-Service path passed a physical-device Mock
+  output acceptance run with 11 consecutive updates.
+- The complete Xiaomi Smart Band 10 NFC-to-real-Discord core chain passed a
+  30-second acceptance run with 18 updates in the observed 87–94 BPM range.
+- Automated coverage now includes 91 passing tests across BLE parsing,
+  Provider lifecycle, source routing, service publishing, Pause/Resume,
+  localization, configuration, serialized output execution, Qt presentation
+  state and manual dialog, disconnect/reconnect and stale behavior, device
+  identity selection, and Discord adapters.
+
+### Not included
+
+- Production BLE-to-Discord composition, BLE reconnection policy, OSC output,
+  history, alerting, runtime language controls, or third-party Provider plugins.
+
 ## [0.1.0] - 2026-08-01
 
 ### Added

@@ -1,71 +1,282 @@
-# Product Requirements — v0.1
+# Product Requirements
 
 ## Product statement
 
-Heart Rate Discord Presence lets a Windows user manually publish a current
-heart rate through Discord Rich Presence without running VRChat, VRCUtil, or
-heart-rate hardware.
+Heart Rate Discord Presence is a Windows desktop application that publishes
+heart-rate readings through the local Discord desktop client's Rich Presence.
+Input acquisition and output delivery are independent modules so future
+versions can support multiple device families and multiple outputs without
+depending on VRChat or VRCUtil.
 
-## User scenario
+## Released v0.1
 
-1. The user launches the application.
-2. The application connects to the local Discord desktop client, or clearly
-   enters Mock/disconnected state.
-3. The user enters a whole-number BPM.
-4. The user clicks Update or presses Enter.
-5. The application validates the value and publishes:
-   `details="❤️ <BPM> BPM"` and
-   `state="Manual heart-rate input"`.
-6. The user can clear this application's Rich Presence.
+v0.1 provides:
 
-## Functional scope
+- manual integer BPM input;
+- explicit update and clear actions;
+- Discord Rich Presence through the local Discord desktop client;
+- Real and Mock modes;
+- input validation, safe error handling, configuration, logs, and packaging.
 
-- Manual provider only.
-- Configurable inclusive BPM range, default 30–240.
-- Explicit update and clear actions.
-- Connection, operation, validation, and current-display feedback.
-- Real and Mock adapters.
-- Safe application shutdown and optional clear-on-exit.
-- Per-user JSON configuration and rotating logs.
+The released v0.1 accepted 30–240 BPM. The current phase-two core baseline uses
+0–300 BPM. Invalid manual input is never
+sent to Discord.
 
-## Validation requirements
+## Current development scope
 
-- Accept 30, 78, and 240 with default configuration.
-- Reject 29, 241, empty input, text, decimal strings, and non-integer values.
-- Never call the presence adapter for invalid input.
-- Only update the current-display label after a successful adapter update.
+The current development version includes the architectural refactor and the
+first verified physical-device provider:
 
-## Reliability requirements
+1. shared `HeartRateReading`, Provider, Output, and `SourceCoordinator`
+   contracts;
+2. adapted manual and Discord implementations;
+3. Simplified Chinese, English, and Japanese localization foundations;
+4. `StandardBleHeartRateProvider` and Bleak transport;
+5. verified Xiaomi Smart Band 10 NFC `0x180D / 0x2A37` acquisition.
 
-- Discord IPC must not run on Tkinter's main thread.
-- Discord being unavailable must not crash the process.
-- All Tkinter changes must occur on Tkinter's main thread.
-- Missing/damaged configuration must use safe defaults.
-- Mock mode must run without importing or connecting to Discord IPC.
-- Shutdown cleanup failures must be logged, not allowed to trap the window
-  indefinitely.
+BLE readings are not yet automatically published by `HeartRateService`, and the
+production PySide6 composition root is not complete. Therefore the current
+branch is not yet a physical-device MVP.
+
+OSC output, history storage, alert evaluation, and arbitrary third-party
+plugins remain outside the current MVP.
+
+## Input-source requirements
+
+### Shared behavior
+
+- Each source produces the same `HeartRateReading` model.
+- Each reading identifies its source and capture time.
+- Device-specific protocols remain inside their provider.
+- Provider failures do not terminate the application or outputs.
+- Manual input remains available as a first-class provider.
+- Manual input is never selected automatically after a device disconnects.
+
+### Device selection
+
+Future device-enabled versions will:
+
+1. show discovered devices in the GUI;
+2. require the user to select a device and save that selection;
+3. automatically choose the likely provider from advertised services and
+   device information;
+4. allow manual provider selection when automatic identification fails;
+5. show a privacy-safe device category or user-defined nickname by default.
+
+Bluetooth addresses, authentication material, and system device identifiers
+must never appear in Discord output.
+
+### Connection and scan policy
+
+At startup:
+
+```text
+connect to the saved device
+    -> if connection fails, scan up to three times
+    -> each scan lasts at most 8 seconds
+    -> wait 2 seconds between scans
+    -> reconnect only when saved-device identity matches
+    -> otherwise show "No available device found"
+```
+
+Other discovered devices are shown for manual confirmation and are never
+automatically substituted for the saved device. The user can cancel scanning.
+
+The same three-attempt policy applies after a runtime disconnect. No automatic
+switch to a fallback provider or different device is allowed.
+
+### Reconnection
+
+- A disconnect immediately makes the current real-time reading unavailable.
+- Reconnection attempts target only the selected saved device.
+- Discord output resumes only after a new valid reading is received.
+- The pre-disconnect BPM is never reused as a new reading.
+
+## Discord output requirements
+
+### Normal operation
+
+- After the selected input connects and produces a valid reading, output starts
+  automatically.
+- Real devices show a privacy-safe source category or user nickname by default.
+- Manual input is explicitly labeled as manual input.
+- The user can choose whether source information is displayed.
+- Exact device identifiers are never published.
+
+### Pause
+
+The main GUI provides a visible Pause Discord Output action.
+
+- Pausing immediately clears this application's Rich Presence.
+- Resuming publishes the latest currently valid reading.
+- Pause state applies only to the current application run.
+- Restarting the application restores automatic output behavior.
+
+### Rate limiting
+
+Providers may receive every available reading, while Discord publishing is
+rate-limited independently. Unchanged BPM values are not repeatedly sent.
+
+The publishing interval will become user-configurable in a later version.
+Changing Discord output language does not bypass the current rate limit, but
+it schedules one refresh at the next allowed update even if BPM is unchanged.
+
+### Stale and disconnected states
+
+- Ten seconds without a new reading marks the data as stale.
+- Stale data stops real-time BPM publishing.
+- A confirmed device disconnect removes the last BPM from Presence.
+- While disconnected, Presence shows a localized device-disconnected /
+  waiting-for-reconnection state.
+- If optional history is enabled in a future version, disconnected Presence
+  may show user-approved historical statistics.
+
+## Localization requirements
+
+Initial languages:
+
+- Simplified Chinese (`zh-CN`);
+- English (`en`);
+- Japanese (`ja`).
+
+Behavior:
+
+- First launch follows the Windows display language when supported.
+- The user can select and save the GUI language.
+- Discord output follows the GUI language by default.
+- Discord output language can be selected independently.
+- GUI text changes immediately.
+- Discord language changes on the next allowed output update.
+- Missing translations fall back to English and are logged.
+- Translation resources are separate from business logic.
+
+Future custom Discord templates are planned but require another product review
+before implementation.
+
+## Future multi-output requirements
+
+The architecture allows the same validated reading to be published to multiple
+outputs, such as Discord, OSC, structured logs, or a local WebSocket.
+
+This fan-out is deferred. When implemented:
+
+- each output is independently enabled and stopped;
+- one output failure does not block another output;
+- outputs do not know how the reading was acquired;
+- Discord remains usable without VRChat or VRCUtil.
+
+## Future history requirements
+
+History storage is not implemented in the next version.
+
+When implemented:
+
+- it is disabled by default;
+- the user explicitly enables it;
+- retention and deletion behavior must be documented;
+- the user chooses whether statistics may appear in Discord;
+- the application does not require a cloud account.
+
+## Future heart-rate alert requirements
+
+Alerting is not implemented in the next version.
+
+Confirmed direction:
+
+- distinguish malformed device data from a valid but threshold-crossing BPM;
+- never publish malformed data as a real heart rate;
+- make alerts independently configurable and disabled by default;
+- use adjustable lower and upper thresholds;
+- provide a Restore Defaults action with secondary confirmation;
+- require a sustained threshold crossing before activating;
+- require a sustained return to range before clearing.
+
+Provisional defaults:
+
+```text
+lower threshold: 45 BPM
+upper threshold: 160 BPM
+activation duration: 30 seconds
+recovery duration: 30 seconds
+```
+
+These are product notification settings, not medical diagnosis criteria.
+Alert wording and Discord presentation remain TODO and require another review.
+
+## Configuration migration
+
+Existing `%APPDATA%\HeartRateDiscordPresence\config.json` files remain
+compatible.
+
+- Existing Discord Client IDs and recognized settings are preserved.
+- Missing new fields use safe defaults.
+- A migration that writes a changed configuration creates `config.json.bak`
+  first.
+- New JSON is written and validated before replacing the live file.
+- Migration failure leaves the original configuration usable.
+- Secrets, device authentication material, and Discord user tokens are not
+  logged or committed.
 
 ## Security and privacy
 
-- No Discord user Token is accepted, stored, or logged.
-- No user-login automation or self-bot behavior.
-- No change to Discord's manual custom status.
-- No network account, telemetry, database, or sensitive credential storage.
-- Client ID remains configuration, separate from source.
+- Discord user tokens and user-login automation are forbidden.
+- Only Discord Rich Presence through the local client is used.
+- Third-party executable Provider plugins are not loaded in the initial
+  architecture.
+- New device support is shipped as reviewed built-in providers.
+- Nearby devices are not selected without user confirmation.
+- VRChat and VRCUtil remain optional and are never required for Discord.
 
-## Non-goals
+## Deferred features
 
-- VRChat process detection.
-- OSC, VRCUtil, or HeartRate2OSC runtime support.
-- Heart-rate hardware support.
-- History/charting, tray UI, autostart, accounts, or database.
-- A custom Discord IPC protocol implementation.
+The following are documented but must not appear as non-functional GUI
+controls:
 
-## Acceptance criteria
+- unimplemented BLE device selection and reconnection controls;
+- device-specific authentication;
+- automatic provider identification;
+- OSC, log, and WebSocket outputs;
+- history and statistics;
+- heart-rate alerts;
+- custom Discord text templates;
+- arbitrary third-party Provider plugins.
 
-- Source and packaged EXE start in Mock mode.
-- 78 BPM can be updated and cleared from the GUI.
-- Invalid values show a clear error and are not sent.
-- A failed RPC connection leaves the service disconnected without crashing.
-- Automated tests pass without Discord.
-- Logging, configuration, documentation, and build flow are reproducible.
+Controls are added only when the corresponding feature works and has tests.
+
+## Confirmed PySide6 phase-two requirements
+
+The next UI remains a single Python process and retains the existing provider,
+Discord, configuration, localization, model, and service structure. Tkinter
+remains available until a separately reviewed Qt cutover.
+
+### Main window and lifecycle
+
+- Separately show monitored heart rate, Discord output, and provider state.
+- Provide Pause/Resume, Settings, and Manual mode in the data-source row.
+- Start at a session-only `80 BPM` and publish after Discord connects.
+- Pause clears Presence but keeps RPC ready; reconnect preserves the pause.
+- Closing minimizes to tray. Tray Exit cleans up and exits without confirmation.
+- Support runtime Chinese/English, system/light/dark/high-contrast themes, high
+  DPI, keyboard focus, and accessible names.
+
+### Manual debugging
+
+- Manual mode opens one modal dialog and temporarily controls Discord output.
+- Use a synchronized slider and field with a hard `0–300 BPM` range.
+- Apply or Enter publishes; dragging alone does not.
+- `0 BPM` is valid and does not imply disconnect, pause, or missing data.
+- Exact abnormal-reading warning text remains TODO.
+- Out-of-range input is rejected without changing the last Presence.
+- Closing restores the provider/output state saved on entry.
+- Manual readings are excluded from history and statistics.
+
+### Settings and Discord identity
+
+- Release builds include the project's public Discord Application ID.
+- A collapsed developer section permits numeric ID override and Mock changes.
+- Settings use Save/Cancel and reversible language/theme previews.
+- Reconnect backoff is 2, 5, 10, 30, and 60 seconds, then once per minute.
+- A confirmed invalid Client ID stops retries and directs the user to settings.
+
+These requirements exclude physical-device support, history implementation,
+alert evaluation, and emergency controls inside the manual dialog.

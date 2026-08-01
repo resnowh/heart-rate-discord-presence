@@ -1,5 +1,11 @@
 # Heart Rate Discord Presence
 
+> Development status: Xiaomi Smart Band 10 NFC standard BLE acquisition has
+> been verified end to end. The production PySide6 entry automatically connects
+> the BLE Provider to Discord and supports live status plus Pause/Resume. The
+> existing `dist` executable is still the legacy manual-input build and has not
+> yet been replaced.
+
 一个不依赖 VRChat、VRCUtil 或心率设备的 Windows 桌面程序。用户在
 Tkinter 窗口中手动输入 BPM，程序通过本机 Discord 桌面客户端的 Rich
 Presence 显示心率。
@@ -9,7 +15,7 @@ v0.1 不使用 Discord 用户 Token、不登录用户账户，也不修改 Disco
 
 ## 功能
 
-- 手动输入 30–240 BPM（范围可配置）。
+- 手动输入默认范围为 0–300 BPM（范围可配置）。
 - 点击按钮或按 Enter 后更新，不随键盘输入自动发送。
 - 清除当前 Rich Presence。
 - Real Mode：通过 `pypresence` 连接本机 Discord RPC。
@@ -34,6 +40,42 @@ python -m venv .venv
 .\scripts\run_dev.ps1
 ```
 
+The command above starts the legacy Tkinter manual-input application. To run
+the current Xiaomi Smart Band 10 NFC PySide6 application, install the Qt and
+BLE extras and use:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -e ".[qt,ble]"
+.\scripts\run_qt_app.ps1
+```
+
+The Qt application starts device monitoring and Discord output automatically.
+Its main button pauses or resumes Discord output while BLE monitoring remains
+active. The separate Manual Debug button opens a secondary window with a
+0–300 BPM slider and text field. Opening it temporarily routes `80 BPM` to
+Discord by default; closing it restores the latest valid device reading without
+restarting BLE acquisition.
+
+Use the `🌐` button to open the language menu and directly select `简体中文`,
+`English`, or `日本語`.
+
+### Build the PySide6 test package
+
+```powershell
+.\scripts\build_qt_onedir.ps1 -Clean
+```
+
+The runnable test package is generated at:
+
+```text
+dist\HeartRateDiscordPresence-Qt-Test\
+└─ HeartRateDiscordPresence-Qt-Test.exe
+```
+
+Keep the complete directory together. The executable depends on the adjacent
+`_internal` directory; copying only the EXE will not work. This test build is
+not code-signed, so Windows may identify it as an unknown publisher.
+
 本机没有 Windows `py` 启动器也没有关系，所有脚本使用 `python` 或项目
 `.venv`。
 
@@ -53,9 +95,12 @@ Copy-Item .\config.example.json (Join-Path $ConfigDir "config.json")
 {
   "discord_client_id": "",
   "mock_mode": true,
-  "minimum_bpm": 30,
-  "maximum_bpm": 240,
-  "clear_presence_on_exit": true
+  "minimum_bpm": 0,
+  "maximum_bpm": 300,
+  "clear_presence_on_exit": true,
+  "language": "auto",
+  "discord_output_language": "follow_ui",
+  "selected_provider": "manual"
 }
 ```
 
@@ -77,9 +122,12 @@ Copy-Item .\config.example.json (Join-Path $ConfigDir "config.json")
 {
   "discord_client_id": "在这里填写 Application ID",
   "mock_mode": false,
-  "minimum_bpm": 30,
-  "maximum_bpm": 240,
-  "clear_presence_on_exit": true
+  "minimum_bpm": 0,
+  "maximum_bpm": 300,
+  "clear_presence_on_exit": true,
+  "language": "auto",
+  "discord_output_language": "follow_ui",
+  "selected_provider": "manual"
 }
 ```
 

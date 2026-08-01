@@ -21,6 +21,7 @@ $Arguments = @(
     "--name", "HeartRateDiscordPresence",
     "--paths", "src",
     "--collect-submodules", "pypresence",
+    "--collect-data", "heart_rate_presence.locales",
     "src\heart_rate_presence\__main__.py"
 )
 

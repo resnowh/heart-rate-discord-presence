@@ -19,9 +19,12 @@ class AppConfig:
 
     discord_client_id: str = ""
     mock_mode: bool = True
-    minimum_bpm: int = 30
-    maximum_bpm: int = 240
+    minimum_bpm: int = 0
+    maximum_bpm: int = 300
     clear_presence_on_exit: bool = True
+    language: str = "auto"
+    discord_output_language: str = "follow_ui"
+    selected_provider: str = "manual"
 
     def __post_init__(self) -> None:
         if isinstance(self.minimum_bpm, bool) or not isinstance(self.minimum_bpm, int):
@@ -56,6 +59,19 @@ def _coerce_config(raw: dict[str, Any]) -> AppConfig:
         raise ValueError("mock_mode must be a boolean")
     if not isinstance(values["clear_presence_on_exit"], bool):
         raise ValueError("clear_presence_on_exit must be a boolean")
+    if values["language"] not in {"auto", "zh-CN", "en", "ja"}:
+        raise ValueError("language must be auto, zh-CN, en, or ja")
+    if values["discord_output_language"] not in {
+        "follow_ui",
+        "zh-CN",
+        "en",
+        "ja",
+    }:
+        raise ValueError(
+            "discord_output_language must be follow_ui, zh-CN, en, or ja"
+        )
+    if values["selected_provider"] != "manual":
+        raise ValueError("only the manual provider is available in this version")
     return AppConfig(**values)
 
 
