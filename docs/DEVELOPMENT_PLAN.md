@@ -167,3 +167,93 @@ Only the final Real Mode acceptance requires an external action:
 
 No Discord token is required or accepted. Rich Presence image assets are
 optional.
+
+## Post-v0.1 Device and Output Decoupling
+
+The approved target architecture separates acquisition providers from output
+modules through a shared `HeartRateReading` domain model. VRCUtil is an
+optional compatibility source and is not part of the preferred direct-device
+runtime.
+
+### Migration sequence
+
+1. Introduce `HeartRateReading`, provider lifecycle/status types, and the
+   `HeartRateOutput` protocol while preserving current manual/Discord behavior.
+2. Adapt the existing manual provider and Discord presence adapter to the new
+   contracts.
+3. Add built-in provider and output registries at the composition root.
+4. Add per-source state and explicit user-selected-source behavior with no
+   automatic fallback.
+5. Add localization infrastructure for Simplified Chinese, English, and
+   Japanese, including independent GUI and Discord language settings.
+6. Preserve existing configuration and add a backed-up migration mechanism
+   before any changed configuration is written.
+
+The original architecture-only stopping point has been superseded by the
+single-device MVP decision.
+
+Completed:
+
+1. implement and test `StandardBleHeartRateProvider`;
+2. verify Xiaomi Smart Band 10 NFC standard BLE Heart Rate Service;
+3. implement bounded scanning and direct `0x2A37` subscription.
+
+Next:
+
+1. [Completed] publish provider callback readings through `HeartRateService`;
+2. [Core completed] connect Provider, SourceCoordinator, Service, and Output;
+   the production Discord composition root remains;
+3. implement the PySide6 worker/presenter path;
+4. test disconnect, stale data, reconnect, pause, and manual takeover;
+5. package and validate the single-device MVP.
+
+Later versions may add OSC, opt-in history, alerts, custom templates, and more
+device families after separate reviews.
+
+### Multi-device acceptance requirements
+
+- More than one provider can be configured without provider-specific changes
+  to Discord or other outputs.
+- Every reading carries a stable source identity and timestamp.
+- The UI shows the selected source and status.
+- A failed provider does not stop the service or outputs.
+- The application never auto-selects a different provider after failure.
+- One failed output does not prevent other outputs from publishing.
+- Cross-device averaging or merging is disabled by default.
+- Automated tests use Mock transports and do not require physical devices.
+
+### Frozen next-version acceptance requirements
+
+- Existing manual input and Discord behavior remain functional.
+- Manual readings are represented by `HeartRateReading`.
+- The service depends on Provider and Output protocols, not concrete adapters.
+- Simplified Chinese, English, and Japanese resources load successfully.
+- Missing translation keys fall back to English.
+- GUI and Discord output languages can be configured independently.
+- Old configuration files load without losing the Discord Client ID.
+- Configuration write-back creates and validates a backup-safe migration.
+- No non-functional device, alert, history, or multi-output controls appear.
+
+## PySide6 phase-two implementation plan
+
+1. [Completed] Add a Qt-neutral `SourceCoordinator` and manual-only tests.
+2. [Completed] Narrowly change the core manual hard range from `30–240` to
+   `0–300` and update boundary tests without moving validation into the UI.
+3. Add one serialized Qt worker and a presenter that produces immutable view
+   state.
+4. Implement the modal manual-debug dialog, Pause/Resume, reconnect backoff,
+   tray lifecycle, and separate monitored/output displays.
+5. Implement Settings Save/Cancel, reversible language/theme previews, and the
+   collapsed developer section.
+6. Add `pytest-qt`, worker, offscreen smoke, and Windows manual tests.
+
+Exit gates:
+
+- the original 40 tests remain green;
+- new tests cover `0`, `80`, `300`, out-of-range rejection, pause persistence,
+  update coalescing, and reconnect classification;
+- no blocking Discord operation runs on the Qt GUI thread;
+- manual takeover saves and restores coordinator state;
+- manual values never enter history-facing events;
+- ordinary users do not configure the built-in Discord Application ID;
+- Tkinter remains available until the later cutover.

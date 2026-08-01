@@ -1,88 +1,136 @@
-# Future VRCUtil / OSC Integration Design
+# VRCUtil, HeartRate2OSC, and Direct Device Integration
 
-## Status
+> Verified direction: Xiaomi Smart Band 10 NFC exposes the standard BLE Heart
+> Rate Service while Heart Rate Broadcast is enabled. The preferred runtime is
+> now direct `StandardBleHeartRateProvider`; see
+> `XIAOMI_BAND_10_BLE_FINDINGS.md`. VRCUtil remains an optional compatibility
+> input and is not required for the first hardware MVP.
 
-Design only. v0.1 contains no OSC dependency, listener, router, VRCUtil code,
-or VRChat process detection.
+## Decision
 
-## Required invariants
+VRCUtil and HeartRate2OSC are optional compatibility sources, not runtime
+dependencies of this project.
 
-1. Final application operation must not depend on VRChat running.
-2. VRCUtil/HeartRate2OSC is a future heart-rate input source, not an output
-   dependency and not part of Discord communication.
-3. The new source must implement `HeartRateProvider` and feed
-   `HeartRateService`.
-4. Discord remains behind `DiscordPresenceClient`.
-
-Future flow:
+The final application must be able to acquire heart rate directly from
+supported devices and publish it to Discord without VRCUtil or VRChat running.
 
 ```text
-Mi Band heart-rate broadcast
-    ↓
-VRCUtil / HeartRate2OSC
-    ↓ local OSC or another verified interface
-OscHeartRateProvider
-    ↓
-HeartRateService
-    ↓
-DiscordPresenceClient
+Preferred final path
+
+BLE device -> device provider -> HeartRateService -> Discord / optional OSC
+
+Optional compatibility path
+
+VRCUtil / HeartRate2OSC -> local OSC -> OscHeartRateProvider
+                                      -> HeartRateService
 ```
 
-## Port policy
+## Confirmed HeartRate2OSC characteristics
 
-Prefer an independent configurable UDP input port, initially proposed as
-`9011`.
+Read-only inspection of HeartRate2OSC 3.1.1 found:
 
-Do not default to VRChat's commonly used `9000` or `9001` ports. Sharing those
-ports can cause bind conflicts and would couple this application to an
-unrelated VRChat OSC topology. The final port must remain configurable.
+- its `.vrcutilmodule` file is a ZIP module package;
+- its runtime dependencies include `bleak` and `websockets`;
+- it exposes Bluetooth, HypeRate, Pulsoid, and Debug input modes;
+- it contains separate Bluetooth, HypeRate, and Pulsoid connector classes;
+- its heart-rate value and connection OSC parameter paths are configurable;
+- its core implementation is a compiled Cython `.pyd`, not distributed source.
 
-## Unknowns that require evidence
+These findings indicate that HeartRate2OSC performs acquisition inside the
+module while VRCUtil acts primarily as its host and UI. They do not establish
+the exact BLE UUIDs, authentication procedure, OSC destination port, packet
+types, or reconnect behavior.
 
-Do not implement against guesses. A later investigation must capture and
-confirm:
+Do not copy or redistribute the proprietary compiled module or its bundled
+assets. Interoperability should use observed external behavior and documented,
+open-source protocols.
 
-- OSC address path or paths.
-- BPM argument type (`int32`, float, string, or other).
-- Packet frequency and duplicate behavior.
-- HeartRate2OSC destination host/port configuration.
-- Behavior when the band disconnects, stops broadcasting, or reports zero.
-- Whether VRCUtil can emit independently of VRChat.
-- Whether more than one destination can be configured.
+## Direct provider strategy
 
-Use loopback packet capture, VRCUtil module configuration, and representative
-data samples. Do not label metadata or UI text as a captured OSC contract.
+Device support is implemented as providers:
 
-## Proposed provider behavior
+1. `StandardBleHeartRateProvider` first attempts the Bluetooth SIG Heart Rate
+   Service (`0x180D`) and Measurement characteristic (`0x2A37`).
+2. `XiaomiBandHeartRateProvider` handles model-specific authentication and
+   continuous measurement only when standard broadcast is insufficient.
+3. Other device families receive separate providers when their protocol or
+   lifecycle differs materially.
 
-`OscHeartRateProvider` should:
+Provider-specific BLE handles, commands, authentication, retries, and packet
+parsing remain inside the provider. Successful samples are converted to the
+shared `HeartRateReading` model.
 
-- bind only to the configured local address and UDP port;
-- parse only the verified address/type contract;
-- expose the latest valid integer BPM;
-- timestamp readings for service-level stale-data handling;
-- reject malformed and out-of-range packets without updating Presence;
-- stop and release its socket independently of Discord and Tkinter.
+## Optional OSC compatibility provider
 
-The service may later add:
+`OscHeartRateProvider` may support HeartRate2OSC and other local senders during
+migration, but it must not be the only supported acquisition path.
 
-- configurable stale timeout;
-- optional smoothing;
-- rate-limited automatic Presence updates;
-- explicit “source disconnected/stale” state.
+It should:
 
-These are future features and are intentionally absent from v0.1.
+- bind only to a configured local address and port;
+- prefer loopback;
+- use an independent configurable port, initially proposed as UDP `9011`;
+- not default to VRChat ports `9000` or `9001`;
+- parse only documented and tested address/type mappings;
+- timestamp readings and report stale/disconnected state;
+- release its socket independently of Discord and Tkinter.
 
-## Security and coexistence
+The OSC address, argument type, packet frequency, disconnect behavior, and
+HeartRate2OSC destination configuration require a controlled capture before
+implementation. Captured samples should be sanitized and committed as test
+fixtures.
 
-- Default bind should be loopback, not all network interfaces.
-- Never forward Discord credentials; none are used.
-- Do not detect or launch VRChat.
-- Do not silently occupy an existing port.
-- Log packet validation outcomes without dumping excessive personal telemetry.
+## Multiple devices
 
-## Future acceptance gate
+VRCUtil compatibility is one provider among many. It receives a unique
+`source_id` and participates in the same explicit user-selection policy as
+manual, standard BLE, Xiaomi, Pulsoid, and HypeRate providers.
 
-Implementation can begin only after the OSC contract is captured and written
-as test fixtures. Unit tests should feed recorded/sanitized packets without
-requiring VRCUtil, the band, VRChat, or Discord.
+The application must not silently merge or average readings from separate
+devices. It must not automatically switch to another provider after a failure.
+The selected source must be visible to the user.
+
+## Port and VRChat policy
+
+- Final operation does not depend on VRChat.
+- The application does not detect, launch, or stop VRChat.
+- Sending OSC to VRChat is an optional output function.
+- Receiving OSC from VRCUtil is an optional input function.
+- Input and output ports are configured separately.
+- Do not silently occupy a port already in use.
+- Only one application can normally bind a given local UDP endpoint.
+
+## Security and privacy
+
+- Bind local receivers to loopback by default.
+- Do not log raw authentication keys, access tokens, device identifiers, or
+  excessive biometric telemetry.
+- Store device authentication material outside the repository.
+- Never use Discord user tokens.
+- Network-based providers must be opt-in and identify when data leaves the
+  local machine.
+
+## Acceptance gates
+
+### Standard BLE provider
+
+- discovers a compatible test device;
+- parses 8-bit and 16-bit standard BPM notifications;
+- handles disconnect and reconnect without blocking the GUI;
+- has unit tests using synthetic notification packets;
+- does not require VRCUtil, VRChat, OSC, or Discord.
+
+### Xiaomi provider
+
+- names the tested device models explicitly;
+- documents authentication material and storage;
+- uses protocol fixtures and Mock transport tests;
+- fails safely on unsupported firmware or missing keys;
+- does not depend on VRCUtil.
+
+### VRCUtil/OSC compatibility provider
+
+- uses a captured, documented OSC contract;
+- rejects malformed and out-of-range packets;
+- releases its port on shutdown;
+- tests run without VRCUtil, VRChat, a band, or Discord.

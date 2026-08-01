@@ -13,8 +13,8 @@ The application logs a warning and uses:
 {
   "discord_client_id": "",
   "mock_mode": true,
-  "minimum_bpm": 30,
-  "maximum_bpm": 240,
+  "minimum_bpm": 0,
+  "maximum_bpm": 300,
   "clear_presence_on_exit": true
 }
 ```
@@ -74,7 +74,7 @@ remains incompatible:
 ## Invalid BPM
 
 The value must be a whole number in the configured inclusive range. The
-default is 30–240. Empty values, text, decimals, and booleans are rejected
+default is 0–300. Empty values, text, decimals, and booleans are rejected
 before the adapter is called.
 
 ## Logs are unavailable

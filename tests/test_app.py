@@ -1,4 +1,4 @@
-from heart_rate_presence.app import create_presence_client
+from heart_rate_presence.app import configured_languages, create_presence_client
 from heart_rate_presence.config import AppConfig
 from heart_rate_presence.presence.discord_rpc import DiscordRpcPresenceClient
 from heart_rate_presence.presence.mock import MockDiscordPresenceClient
@@ -27,3 +27,12 @@ def test_real_mode_selects_rpc_adapter():
 
     assert isinstance(presence, DiscordRpcPresenceClient)
     assert effective_mock is False
+
+
+def test_gui_and_discord_languages_can_differ():
+    config = AppConfig(
+        language="ja",
+        discord_output_language="zh-CN",
+    )
+
+    assert configured_languages(config) == ("ja", "zh-CN")

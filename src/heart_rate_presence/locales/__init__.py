@@ -1,0 +1,2 @@
+"""Bundled localization JSON resources."""
+

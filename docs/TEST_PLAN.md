@@ -2,6 +2,12 @@
 
 ## Automated tests
 
+Latest development result on 2026-08-01:
+
+```text
+91 passed
+```
+
 Automated tests use injected Mock/fake adapters and never require Discord.
 
 Run:
@@ -10,9 +16,251 @@ Run:
 .\scripts\test.ps1
 ```
 
+BLE Provider automated coverage includes:
+
+- 8-bit and 16-bit standard Heart Rate Measurement parsing;
+- truncated-payload rejection;
+- reading delivery and latest-reading state;
+- disconnect state without publishing fabricated data;
+- contained transport failure;
+- duplicate-start protection and clean stop.
+- Provider-to-Service-to-Output callback integration;
+- Pause with continued acquisition and Resume with the latest reading;
+- output-failure isolation while retaining the monitored reading.
+
+### Xiaomi Smart Band 10 NFC production-provider smoke — 2026-08-01
+
+```text
+provider: StandardBleHeartRateProvider
+transport: BleakHeartRateTransport
+duration: 20 seconds
+samples: 8
+observed BPM: 63–68
+latest BPM: 63
+source_id: ble-standard
+source_name: Xiaomi Smart Band 10
+```
+
+The smoke test performed standard scanning, connection, `0x2A37` subscription,
+notification parsing, and clean disconnect through the production classes.
+
+### Physical-device core-chain Mock acceptance — 2026-08-01
+
+```text
+Xiaomi Smart Band 10 NFC
+-> StandardBleHeartRateProvider
+-> InMemorySourceCoordinator
+-> HeartRateService
+-> MockDiscordPresenceClient
+
+duration: 20 seconds
+Mock output updates: 11
+observed BPM: 92–106
+latest BPM: 106
+```
+
+This validates the production acquisition and service path without requiring a
+Discord process. Real Discord acceptance remains the next external-output gate.
+
+### First real-Discord attempt — blocked
+
+The band produced `104 BPM`, but publishing exposed an event-loop/thread
+affinity defect: `pypresence.update()` was called from the Bleak asyncio thread.
+The attempt is not accepted.
+
+`SerializedHeartRateOutput` has since been implemented. Its targeted
+verification covers same-worker lifecycle execution, exception propagation,
+pre-start rejection, and idempotent stop:
+
+```text
+pytest: 32 passed
+ruff: passed
+```
+
+The physical-band-to-real-Discord test passed after the fix.
+
+### Physical-device real-Discord acceptance — passed 2026-08-01
+
+```text
+Xiaomi Smart Band 10 NFC
+-> StandardBleHeartRateProvider
+-> InMemorySourceCoordinator
+-> HeartRateService
+-> SerializedHeartRateOutput
+-> DiscordRpcPresenceClient
+
+duration: 30 seconds
+Discord updates: 18
+observed BPM: 87–94
+latest BPM: 94
+result: real BLE-to-Discord chain completed
+```
+
+The console evidence confirms local Discord RPC accepted the updates and the
+process shut down normally. Visibility in the user's Discord profile remains a
+separate manual visual check.
+
+Final regression after the serialized-output fix:
+
+```text
+pytest: 69 passed in 0.13 s
+ruff: passed
+compileall: passed
+git diff --check: passed
+```
+
+The first sandboxed pytest invocation could not traverse its temporary
+directory and reported six setup errors. Re-running the unchanged suite with
+normal local filesystem access passed all tests; this was an execution
+environment restriction, not a product failure.
+
+### Production PySide6 live acceptance — 2026-08-01
+
+The production Qt entry was launched with the user's real configuration. The
+process remained responsive, connected to local Discord RPC, acquired Xiaomi
+Smart Band 10 readings, and published observed values from 104 to 107 BPM.
+
+The application was left running for visual inspection. Automated presenter
+tests independently cover connected, scanning, paused-monitoring, localized,
+and error view-state mappings.
+
+Final regression after Qt production integration:
+
+```text
+pytest: 73 passed in 0.17 s
+ruff: passed
+compileall: passed
+git diff --check: passed
+```
+
+### BLE lifecycle automated acceptance
+
+Automated tests verify:
+
+- current BPM and Presence are cleared on confirmed disconnect;
+- Provider status reaches disconnected without treating BPM `0` as disconnect;
+- a reconnect waits for the configured interval and publishes only a new
+  notification;
+- an initial ambiguous scan is rejected;
+- reconnect selects only the previously confirmed device identity;
+- another same-model device is not selected when the original is absent.
+
+Production timing defaults are three 8-second scans, 2-second scan intervals,
+and a 60-second reconnect interval. Tests inject shorter timing without changing
+production defaults.
+
+Final lifecycle regression:
+
+```text
+pytest: 79 passed in 0.27 s
+ruff: passed
+compileall: passed
+git diff --check: passed
+```
+
+A physical disconnect/reconnect run was not forced while the user's active Qt
+session was publishing. It remains a manual acceptance item before packaging.
+
+### Stale-reading automated acceptance
+
+Automated tests verify:
+
+- automatic device readings expire after an injected timeout;
+- BPM `0` remains visible until the normal timeout;
+- a newer reading cancels and replaces the previous timer;
+- expiry clears current BPM, Presence, and the output route;
+- Resume after expiry cannot republish the old reading;
+- manual debug input does not expire as device telemetry;
+- Qt renders a distinct localized stale warning.
+
+Production stale timeout is 10 seconds. Tests use millisecond-scale injected
+timeouts while exercising the same Timer and Service paths.
+
+Final stale-policy regression:
+
+```text
+pytest: 85 passed in 0.49 s
+ruff: passed
+compileall: passed
+git diff --check: passed
+```
+
+Physical confirmation of a 10-second notification gap remains part of the
+manual lifecycle acceptance after restarting the Qt application with this
+revision.
+
+### Manual debug takeover automated acceptance
+
+Automated tests verify:
+
+- opening takeover publishes the default 80 BPM with manual source identity;
+- device readings continue updating monitored state without reaching Discord;
+- updating the debug value publishes only the explicit latest value;
+- closing restores the newest valid physical reading;
+- a physical stale timeout does not clear active manual output;
+- closing after physical stale clears Presence instead of restoring old BPM;
+- invalid manual values are not published;
+- slider/text synchronization covers both 0 and 300;
+- closing the dialog emits exactly one restore command.
+
+Final manual-debug regression:
+
+```text
+pytest: 90 passed in 0.53 s
+ruff: passed
+compileall: passed
+git diff --check: passed
+```
+
+### PySide6 onedir package acceptance — 2026-08-01
+
+```text
+path: dist\HeartRateDiscordPresence-Qt-Test
+files: 286
+size: 124,689,536 bytes
+exe size: 3,056,192 bytes
+SHA-256: F962719ECC9C4E978CC364D0107534FC4732FFC217794071226BA997295D7B9A
+Authenticode: NotSigned
+```
+
+Verified automatically or through process/log evidence:
+
+- required Qt platform plugin is present;
+- `zh-CN`, `en`, and `ja` JSON resources are present;
+- required Conda runtime DLLs are present;
+- packaged process started and remained responsive;
+- Discord RPC connected;
+- real Xiaomi Smart Band 10 NFC readings from 76 to 77 BPM reached Presence;
+- the globe menu opened and direct Chinese, English, and Japanese switching
+  took effect immediately while BLE acquisition and Discord stayed connected;
+- PyInstaller analysis includes `heart_rate_presence.ui_qt.manual_dialog`;
+- final pytest result is 91 passed in 0.57 seconds.
+
+User-visible Pause/Resume, manual dialog, runtime language switching, tray, and
+normal Exit remain the final hands-on packaged controls checklist.
+
+### Language menu automated acceptance
+
+The Qt view test verifies that the main-window language control:
+
+- displays a globe symbol instead of a cycling language label;
+- exposes direct menu actions for Simplified Chinese, English, and Japanese;
+- checks the active language;
+- forwards exactly the selected language to the controller;
+- immediately retranslates the main window.
+
+Language-menu regression result:
+
+```text
+pytest: 91 passed in 0.57 s
+ruff: passed
+compileall: passed
+git diff --check: passed
+```
+
 Coverage includes:
 
-- Valid default-range boundaries: 30, 78, 240.
+- Valid default-range boundaries: 0, 80, 300.
 - Invalid values: 29, 241, empty, text, decimal string, float, and `None`.
 - Manual provider storage/clear.
 - Mock connect/update/clear/close.
@@ -67,9 +315,92 @@ relevant log exception if any step fails.
 
 ## Manual invalid-input acceptance
 
-For each of `29`, `241`, empty, `abc`, and `78.5`:
+For each of `-1`, `301`, empty, `abc`, and `80.5`:
 
 1. attempt Update;
 2. confirm a clear validation message appears;
 3. confirm the current-display label does not change;
 4. confirm no Mock update log or real Discord change occurs.
+
+## Next-version automated acceptance
+
+The architectural refactor must add tests for:
+
+### Shared reading model
+
+- A manual BPM becomes a `HeartRateReading` with source ID and timestamp.
+- Optional battery and RR fields can be absent.
+- Stale state is reached after 10 seconds without a new reading.
+- A pre-disconnect reading is not treated as new after reconnection.
+
+### Provider and output isolation
+
+- A provider exception does not terminate the service.
+- An output exception does not corrupt the latest accepted reading.
+- Manual input remains explicitly labeled as manual.
+- No provider is selected automatically after the selected provider fails.
+- Output pause clears Presence and resume republishes only a valid current
+  reading.
+
+### Localization
+
+- `zh-CN`, `en`, and `ja` resource sets load.
+- Missing keys fall back to English and produce a warning log.
+- GUI and Discord output languages can differ.
+- A Discord language change schedules a refresh at the next permitted update.
+- An unchanged BPM does not prevent the scheduled language refresh.
+
+### Configuration migration
+
+- Current v0.1 configuration loads with new defaults.
+- Existing Discord Client ID and recognized settings are preserved.
+- A successful write-back creates `config.json.bak`.
+- Invalid generated JSON never replaces the live configuration.
+- A failed migration leaves the original configuration readable.
+
+### Scope protection
+
+- No BLE, OSC, history, alert, or third-party plugin dependency is required.
+- No non-functional controls for deferred features appear in the GUI.
+- Automated tests require no device, VRCUtil, VRChat, or Discord process.
+
+## Future device acceptance
+
+These tests are specified now but remain deferred until physical device
+providers are implemented.
+
+### Saved-device behavior
+
+1. Save device A and restart the application.
+2. Confirm only device A is automatically connected.
+3. Make device A unavailable while a same-model device B is visible.
+4. Confirm the application does not connect to device B.
+5. Confirm device B is offered only for manual user selection.
+
+### Scan policy
+
+1. Make the saved device unavailable.
+2. Confirm at most three scans occur.
+3. Confirm each scan is bounded to 8 seconds.
+4. Confirm a 2-second interval occurs between attempts.
+5. Confirm the final GUI state reports no available device and scanning stops.
+
+### Disconnect and reconnect
+
+1. Publish a valid BPM from the selected device.
+2. Disconnect the device.
+3. Confirm Discord no longer shows the previous BPM.
+4. Confirm Discord and GUI show a localized disconnected state.
+5. Reconnect and confirm BPM output resumes only after a new valid reading.
+
+## Future alert acceptance
+
+Alerting remains TODO. Before implementation, tests must cover:
+
+- alerts disabled by default;
+- valid readings crossing the provisional 45/160 thresholds;
+- a 30-second sustained crossing before activation;
+- a 30-second sustained recovery before clearing;
+- malformed packets never presented as physiological alerts;
+- Restore Defaults and threshold edits require secondary confirmation;
+- alert wording is approved separately in all supported languages.
