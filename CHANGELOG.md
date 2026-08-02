@@ -6,6 +6,9 @@ All notable changes to this project are documented here.
 
 ### Added
 
+- Complete English, Simplified Chinese, and Japanese README editions with a
+  language switcher and a maintenance policy tied to application-supported
+  languages.
 - Technology-independent `HeartRateReading` model with source identity,
   timestamp, optional RR intervals, and optional battery percentage.
 - Lifecycle contracts for heart-rate Providers and Outputs.

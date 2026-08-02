@@ -1,87 +1,108 @@
 # Heart Rate Discord Presence
 
-> Development status: Xiaomi Smart Band 10 NFC standard BLE acquisition has
-> been verified end to end. The production PySide6 entry automatically connects
-> the BLE Provider to Discord and supports live status plus Pause/Resume. The
-> existing `dist` executable is still the legacy manual-input build and has not
-> yet been replaced.
+**English** | [简体中文](README.zh-CN.md) | [日本語](README.ja.md)
 
-一个不依赖 VRChat、VRCUtil 或心率设备的 Windows 桌面程序。用户在
-Tkinter 窗口中手动输入 BPM，程序通过本机 Discord 桌面客户端的 Rich
-Presence 显示心率。
+A Windows desktop application that publishes live heart-rate data to Discord
+Rich Presence through the local Discord desktop client.
 
-v0.1 不使用 Discord 用户 Token、不登录用户账户，也不修改 Discord 的手动
-“自定义状态”。
+The current PySide6 application supports direct standard BLE input, manual
+debug input, and an optional VRCUtil/HeartRate2OSC compatibility path. It does
+not use Discord user tokens, automate user login, or modify Discord's manual
+custom status.
 
-## 功能
+> Project status: active development. The source application and automated
+> tests are functional. The current PyInstaller package is an unsigned test
+> build rather than a stable public release.
 
-- 手动输入默认范围为 0–300 BPM（范围可配置）。
-- 点击按钮或按 Enter 后更新，不随键盘输入自动发送。
-- 清除当前 Rich Presence。
-- Real Mode：通过 `pypresence` 连接本机 Discord RPC。
-- Mock Mode：完全不连接 Discord，仅记录和展示本应发送的内容。
-- Discord 未运行或连接失败时 GUI 继续可用并显示错误。
-- 配置损坏时回退到安全默认值。
-- 日志写入 `%APPDATA%\HeartRateDiscordPresence\logs`。
+## Features
 
-## 功能截图
+- Windows 11-style PySide6 interface with light, dark, and system themes.
+- Simplified Chinese, English, and Japanese UI at runtime.
+- Independent Discord output language with a follow-UI option.
+- Direct standard BLE Heart Rate Service input, verified with Xiaomi Smart
+  Band 10 NFC.
+- Optional VRCUtil/HeartRate2OSC input on local UDP.
+- Transparent OSC relay so VRCUtil, this application, and VRChat can coexist.
+- Separate manual-debug window with a `0–300` BPM slider and text input.
+- Automatic Discord connection, live source status, and Pause/Resume.
+- Mock Mode for development without Discord, VRCUtil, or hardware.
+- Safe configuration fallback and rotating per-user logs.
+- Core logic, Providers, UI, and Discord adapters remain independently
+  testable.
 
-> 截图占位：v0.1 主窗口包含 BPM 输入框、更新/清除按钮、Discord 连接状态、
-> 当前显示内容和操作结果。发布版本可在此替换为项目实际截图。
+## Data flow
 
-## 安装与运行
+Direct BLE mode:
 
-要求 Windows 10/11 与 Python 3.11 或更新稳定版本。
-
-```powershell
-cd D:\ProgramData\WorkSpace\心率监测
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
-.\scripts\run_dev.ps1
+```text
+Heart-rate device
+-> HeartRateProvider
+-> HeartRateService
+-> DiscordPresenceClient
+-> local Discord desktop client
 ```
 
-The command above starts the legacy Tkinter manual-input application. To run
-the current Xiaomi Smart Band 10 NFC PySide6 application, install the Qt and
-BLE extras and use:
+VRCUtil coexistence mode:
+
+```text
+Xiaomi Smart Band 10
+-> VRCUtil / HeartRate2OSC
+-> UDP 127.0.0.1:9011
+-> Heart Rate Discord Presence
+   -> Discord Rich Presence
+   -> transparent OSC relay to VRChat on UDP 127.0.0.1:9000
+```
+
+The coexistence path has been manually validated with a real band, VRCUtil,
+Discord, and a running VRChat session.
+
+## Screenshot
+
+> Screenshot placeholder: replace this block with the current PySide6 main
+> window before a stable release.
+
+## Requirements
+
+- Windows 10 or Windows 11
+- Python 3.11 or newer
+- Discord desktop client for Real Mode
+- Bluetooth hardware for direct BLE mode
+- VRCUtil with HeartRate2OSC only when using compatibility mode
+
+VRChat is not required for Discord output.
+
+## Install and run from source
 
 ```powershell
+git clone https://github.com/resnowh/heart-rate-discord-presence.git
+cd heart-rate-discord-presence
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install --upgrade pip
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
 .\.venv\Scripts\python.exe -m pip install -e ".[qt,ble]"
 .\scripts\run_qt_app.ps1
 ```
 
-The Qt application starts device monitoring and Discord output automatically.
-Its main button pauses or resumes Discord output while BLE monitoring remains
-active. The separate Manual Debug button opens a secondary window with a
-0–300 BPM slider and text field. Opening it temporarily routes `80 BPM` to
-Discord by default; closing it restores the latest valid device reading without
-restarting BLE acquisition.
+The PySide6 application starts the selected Provider and Discord output
+automatically. The main button pauses or resumes Discord output while device
+monitoring continues.
 
-Use the `🌐` button to open the language menu and directly select `简体中文`,
-`English`, or `日本語`.
-
-### Build the PySide6 test package
+The legacy Tkinter manual-input application remains available during the UI
+migration:
 
 ```powershell
-.\scripts\build_qt_onedir.ps1 -Clean
+.\scripts\run_dev.ps1
 ```
 
-The runnable test package is generated at:
+## Configuration
+
+User configuration is stored at:
 
 ```text
-dist\HeartRateDiscordPresence-Qt-Test\
-└─ HeartRateDiscordPresence-Qt-Test.exe
+%APPDATA%\HeartRateDiscordPresence\config.json
 ```
 
-Keep the complete directory together. The executable depends on the adjacent
-`_internal` directory; copying only the EXE will not work. This test build is
-not code-signed, so Windows may identify it as an unknown publisher.
-
-本机没有 Windows `py` 启动器也没有关系，所有脚本使用 `python` 或项目
-`.venv`。
-
-## Mock Mode
-
-Mock 是默认且最安全的首次运行模式。复制示例配置到用户配置目录：
+Create it from the example:
 
 ```powershell
 $ConfigDir = Join-Path $env:APPDATA "HeartRateDiscordPresence"
@@ -89,7 +110,7 @@ New-Item -ItemType Directory -Force -Path $ConfigDir
 Copy-Item .\config.example.json (Join-Path $ConfigDir "config.json")
 ```
 
-保持：
+Safe defaults:
 
 ```json
 {
@@ -100,17 +121,64 @@ Copy-Item .\config.example.json (Join-Path $ConfigDir "config.json")
   "clear_presence_on_exit": true,
   "language": "auto",
   "discord_output_language": "follow_ui",
+  "selected_provider": "ble-standard",
+  "osc_compatibility_enabled": false,
+  "osc_listen_host": "127.0.0.1",
+  "osc_listen_port": 9011,
+  "osc_relay_enabled": true,
+  "osc_relay_host": "127.0.0.1",
+  "osc_relay_port": 9000,
+  "osc_value_path": "/avatar/parameters/hrs/value",
+  "osc_connection_path": "/avatar/parameters/hrs/connection"
+}
+```
+
+Invalid or damaged configuration falls back to safe defaults and records a
+warning. Local `config.json` is ignored by Git.
+
+## Discord Application ID
+
+Real Mode uses a Discord Application ID, also called a Client ID. It is not a
+password and does not grant access to a Discord account.
+
+For a source build:
+
+1. Open the [Discord Developer Portal](https://discord.com/developers/applications).
+2. Create or select an application.
+3. Copy its **Application ID**.
+4. Set `discord_client_id` in the user configuration.
+5. Set `mock_mode` to `false`.
+6. Start the Discord desktop client, then start this application.
+
+Do not enter a Discord user token anywhere in this project. A future official
+distribution can ship with the project owner's Application ID so end users do
+not need to create their own Discord application.
+
+Discord image assets are optional. Presence works without them.
+
+## Data source modes
+
+### Direct BLE
+
+Use:
+
+```json
+{
   "selected_provider": "ble-standard"
 }
 ```
 
-即使没有配置文件，程序也会使用以上安全默认值。若 `mock_mode` 为 `false`
-但 Client ID 为空，程序仍会安全回退到 Mock Mode。
+The current implementation uses the standard Bluetooth Heart Rate Service and
+has been verified with Xiaomi Smart Band 10 NFC. A BLE device can normally be
+owned by only one application at a time. Close VRCUtil before using direct BLE,
+or use the compatibility mode below.
 
-## VRCUtil / HeartRate2OSC 兼容模式
+### VRCUtil / HeartRate2OSC compatibility
 
-该模式必须由用户明确启用。程序不会自动修改 VRCUtil。编辑用户
-`config.json`：
+This mode must be explicitly enabled. The application never edits VRCUtil
+settings automatically.
+
+Set:
 
 ```json
 {
@@ -126,102 +194,166 @@ Copy-Item .\config.example.json (Join-Path $ConfigDir "config.json")
 }
 ```
 
-然后在 VRCUtil 设置中手动把全局 OSC Send 端口从 `9000` 改为 `9011`。
-本程序从 9011 获取 HeartRate2OSC 心率，同时把所有原始 OSC 包透明转发
-到 VRChat 默认接收端口 9000。关闭兼容模式前，应先把 VRCUtil 端口恢复
-为 9000。
+Then manually change VRCUtil's global OSC **Send** port from `9000` to `9011`.
+This application receives HeartRate2OSC on `9011` and relays every original
+OSC datagram to VRChat on `9000`.
 
-当前设置仍通过 JSON 修改；PySide6 设置窗口入口属于下一阶段。
+When the compatibility application is not running, restore VRCUtil's Send port
+to `9000` if VRChat still needs to receive VRCUtil directly.
 
-## 配置 Discord Application / Client ID
+Source selection and OSC settings currently use JSON. A PySide6 settings page
+is planned.
 
-真实模式只需要 Discord Application ID，不需要也绝不能填写用户 Token。
+### Manual debug
 
-1. 打开 [Discord Developer Portal](https://discord.com/developers/applications)。
-2. 创建 Application。希望 Discord 显示 `Heart Rate Monitor` 时，就把
-   Application 名称设为该名称。
-3. 复制 **Application ID**（也称 Client ID）。
-4. 编辑
-   `%APPDATA%\HeartRateDiscordPresence\config.json`：
+Use the **Manual Debug** button in the PySide6 main window. It opens a separate
+window with a slider and text field, defaults to `80 BPM`, and temporarily
+routes manual data to Discord. Physical-device monitoring continues in the
+background. Closing the window restores the latest valid device state.
+
+Manual debug data is not intended for health history or statistics.
+
+## Language
+
+The application currently supports:
+
+- English
+- Simplified Chinese
+- Japanese
+
+Use the globe button in the PySide6 window to change the UI language. Discord
+output follows the UI by default and can be configured independently.
+
+The repository README is maintained in the same languages:
+
+- [English](README.md)
+- [简体中文](README.zh-CN.md)
+- [日本語](README.ja.md)
+
+## Mock Mode
+
+Mock Mode does not connect to Discord. It records and displays the Presence
+that would have been sent.
 
 ```json
 {
-  "discord_client_id": "在这里填写 Application ID",
-  "mock_mode": false,
-  "minimum_bpm": 0,
-  "maximum_bpm": 300,
-  "clear_presence_on_exit": true,
-  "language": "auto",
-  "discord_output_language": "follow_ui",
-  "selected_provider": "ble-standard"
+  "discord_client_id": "",
+  "mock_mode": true
 }
 ```
 
-5. 启动 Discord 桌面客户端，再启动本程序。
+If `mock_mode` is `false` but the Application ID is empty, the application
+safely falls back to Mock Mode.
 
-Application 名称由 Discord Developer Portal 决定，不是程序的 `details`
-字段。图片资源完全可选；没有任何图片配置也能正常显示：
+## Logs and local data
 
 ```text
-details: ❤️ 78 BPM
-state: Manual heart-rate input
+Configuration:
+%APPDATA%\HeartRateDiscordPresence\config.json
+
+Logs:
+%APPDATA%\HeartRateDiscordPresence\logs\heart-rate-presence.log
 ```
 
-## 测试
+The project stores no Discord token and has no account database or cloud
+service.
 
-自动测试不连接真实 Discord：
+## Test
+
+Automated tests never require a real Discord client, BLE device, VRCUtil, or
+VRChat:
 
 ```powershell
 .\scripts\test.ps1
 ```
 
-也可以分别运行：
+Direct commands:
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest
 .\.venv\Scripts\python.exe -m ruff check .
 ```
 
-真实 Discord 验收见 [docs/TEST_PLAN.md](docs/TEST_PLAN.md)。
+The current suite contains 141 tests. Manual acceptance instructions are in
+[docs/TEST_PLAN.md](docs/TEST_PLAN.md).
 
-## 构建 EXE
+## Build the Windows test package
+
+Build the current PySide6 `onedir` package:
+
+```powershell
+.\scripts\build_qt_onedir.ps1 -Clean
+```
+
+Output:
+
+```text
+dist\HeartRateDiscordPresence-Qt-Test\
+└─ HeartRateDiscordPresence-Qt-Test.exe
+```
+
+Keep the complete directory together. The executable depends on the adjacent
+`_internal` directory. The test build is not code-signed, so Windows may show
+an unknown-publisher warning.
+
+The legacy Tkinter one-file build remains available through:
 
 ```powershell
 .\scripts\build_windows.ps1 -Clean
 ```
 
-输出：
+## Troubleshooting
 
-```text
-dist\HeartRateDiscordPresence.exe
-```
+### Why does the application show Mock Mode?
 
-当前构建没有自定义图标，也没有代码签名。Windows 可能因此显示未知发布者；
-这不影响本地功能，但正式分发前应使用项目所有者的代码签名证书签名。
+`mock_mode` is enabled, or the Discord Application ID is empty. Update the
+configuration and restart the application.
 
-## 常见问题
+### What happens when Discord is not running?
 
-### 为什么显示 Mock 模式？
+The connection fails safely. The GUI remains usable and reports the
+disconnected state.
 
-配置中的 `mock_mode` 为 `true`，或 Client ID 为空。按上面的 Real Mode 步骤
-设置后重启程序。
+### Why is Discord not showing the Presence?
 
-### Discord 没运行会怎样？
+Confirm that:
 
-连接会失败并显示“未连接”，但窗口不会崩溃。启动 Discord 后点击“重新连接”。
+- the Discord desktop client is running;
+- the configured Application ID is valid;
+- Discord allows the current activity to be displayed;
+- the application log does not contain an RPC connection error.
 
-### 为什么 Discord 没显示状态？
+See [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) for more cases.
 
-确认使用桌面客户端、Client ID 来自正确 Application，并检查 Discord 中
-“将当前活动显示为状态消息”相关设置。再查看日志：
+### Does Discord output require VRChat or VRCUtil?
 
-```text
-%APPDATA%\HeartRateDiscordPresence\logs\heart-rate-presence.log
-```
+No. Direct BLE, manual debug, and Mock Mode are independent of VRChat and
+VRCUtil. VRCUtil is an optional compatibility Provider.
 
-更多情况见 [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md)。
+## Project documentation
 
-### 需要 VRChat 或 VRCUtil 吗？
+- [Product requirements](docs/PRODUCT_REQUIREMENTS.md)
+- [Architecture](docs/ARCHITECTURE.md)
+- [Development plan](docs/DEVELOPMENT_PLAN.md)
+- [Test plan](docs/TEST_PLAN.md)
+- [PySide6 migration](docs/PYSIDE6_MIGRATION.md)
+- [VRCUtil integration](docs/VRCUTIL_INTEGRATION.md)
+- [Troubleshooting](docs/TROUBLESHOOTING.md)
+- [Current TODO](docs/TODO.md)
+- [Documentation language policy](docs/DOCUMENTATION_POLICY.md)
 
-不需要。v0.1 完全独立。未来 VRCUtil/OSC 只会作为新的输入 Provider；设计见
-[docs/VRCUTIL_INTEGRATION.md](docs/VRCUTIL_INTEGRATION.md)。
+## Known limitations
+
+- The PySide6 settings page does not yet expose Provider and OSC configuration.
+- The current PyInstaller output is a test package, not a signed installer.
+- Direct BLE support is currently validated only with Xiaomi Smart Band 10
+  NFC.
+- Heart-rate alerts, history statistics, and medical-warning wording remain
+  future work.
+
+This application displays user-provided or device-provided heart-rate data. It
+is not a medical device and does not provide diagnosis.
+
+## License
+
+[MIT](LICENSE)

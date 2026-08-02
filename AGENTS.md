@@ -20,6 +20,9 @@ not bypass `HeartRateService` or call the presence adapter directly.
 - `docs`: requirements, architecture, plans, test instructions, and future
   integration design.
 - `scripts`: PowerShell entry points for development, tests, and builds.
+- `README.md`, `README.zh-CN.md`, and `README.ja.md`: synchronized
+  user-facing documentation for every currently supported application
+  language.
 
 ## Commands
 
@@ -55,6 +58,10 @@ Development commands set `PYTHONPATH=src` where needed.
 - Never perform blocking Discord IPC on Tkinter's main thread.
 - Use safe defaults for missing or damaged configuration.
 - Add or update tests for behavior changes.
+- Keep all localized README files synchronized for user-visible changes.
+- Treat English `README.md` as canonical while using natural translations.
+- When adding an application language, add its complete README translation and
+  update every README language switcher in the same change.
 
 ## Prohibited
 
@@ -71,4 +78,7 @@ Development commands set `PYTHONPATH=src` where needed.
 
 A change is complete only when the relevant automated tests pass, Mock mode
 still starts without Discord or `pypresence`, errors do not crash the GUI,
-documentation matches behavior, and the Windows build command is reproducible.
+documentation matches behavior in every supported user-facing language, and
+the Windows build command is reproducible.
+
+The detailed language policy is in `docs/DOCUMENTATION_POLICY.md`.
