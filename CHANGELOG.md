@@ -41,6 +41,29 @@ All notable changes to this project are documented here.
   acceptance.
 - A globe language button with a direct checked menu for Simplified Chinese,
   English, and Japanese, replacing the previous cycle-through text button.
+- A controlled VRCUtil/HeartRate2OSC loopback experiment documenting the
+  normalized OSC heart-rate codec, separate connection boolean, event-driven
+  Debug behavior, and byte-identical `9011` to `9000` relay feasibility.
+- A shared `OscDatagramReceiver`, HeartRate2OSC-compatible
+  `OscHeartRateProvider`, and byte-preserving `OscPacketRelay`, with
+  `python-osc` isolated behind the Provider adapter.
+- Mock and loopback UDP tests for OSC decoding, bundles, BPM `0`, connection
+  state, malformed input, port conflicts, subscriber isolation, and raw relay.
+- Loopback-only OSC configuration fields plus `OscCompatibilityRuntime`, which
+  composes Provider, Service/output, receiver, and optional relay with
+  first-packet-safe startup ordering and complete rollback.
+- A common `HeartRateRuntime` lifecycle selected by the production Qt
+  composition root for standard BLE, manual, or explicitly enabled
+  HeartRate2OSC input; Presenter shutdown now releases runtime-specific
+  resources.
+- Provider-aware Qt source naming so HeartRate2OSC mode is visible before its
+  first reading.
+- A real Xiaomi Smart Band 10 + VRCUtil/HeartRate2OSC coexistence acceptance:
+  the Qt application received live BPM on port `9011`, updated Discord Rich
+  Presence through the local client, and relayed value/connection OSC packets
+  to port `9000` without taking a second Bluetooth connection to the band;
+  follow-up user acceptance confirmed that a live VRChat session received the
+  relayed OSC.
 - Tests for the new domain model, provider lifecycle, output isolation,
   localization, source coordination, and backward-compatible configuration
   loading.

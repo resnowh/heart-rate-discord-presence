@@ -95,6 +95,54 @@ StandardBleHeartRateProvider
 `bleak` imports remain inside the production transport path so manual and Mock
 modes do not require Bluetooth availability.
 
+### OSC compatibility ingress
+
+The implemented OSC compatibility core separates socket ownership, parsing,
+and forwarding:
+
+```text
+                    +-> OscHeartRateProvider -> HeartRateService
+OscDatagramReceiver |
+                    +-> OscPacketRelay ------> configurable UDP destination
+```
+
+- `OscDatagramReceiver` owns the single UDP ingress socket and fans raw
+  datagrams out to subscribers.
+- `OscHeartRateProvider` subscribes to raw datagrams, uses `python-osc` only
+  inside its adapter, decodes the configured HeartRate2OSC paths, and emits
+  `HeartRateReading`.
+- `OscPacketRelay` never parses or reconstructs packets. It forwards the
+  original bytes, including unrelated or malformed packets, so other VRCUtil
+  modules are not silently removed from the stream.
+- Subscriber failures are isolated; one parser or relay failure does not stop
+  delivery to other subscribers.
+
+`OscCompatibilityRuntime` now owns the combined lifecycle. It registers the
+Provider and optional relay before binding the receiver, avoiding a first-packet
+loss window. Shutdown stops the Service/Provider/output before releasing the
+receiver, relay subscription, and relay sender. Any startup failure rolls back
+the components already started.
+
+The Provider owns only its subscription and therefore cannot stop a receiver
+that is still needed by the relay or another OSC Provider. The production Qt
+composition root now selects this runtime when explicitly configured.
+
+Configuration defaults keep this path disabled. When enabled, the current
+configuration accepts only IPv4 loopback endpoints, defaults ingress to
+`127.0.0.1:9011`, and defaults optional relay output to
+`127.0.0.1:9000`. Selecting `osc-heart-rate2osc` and enabling compatibility
+mode are both required before the factory creates the runtime.
+
+HeartRate2OSC encodes its unsigned-byte BPM into VRChat's normalized float
+space. `OscHeartRateProvider` decodes it as:
+
+```text
+bpm = round((osc_value + 1) * 127.5)
+```
+
+BPM `0` is valid. Provider connection state comes exclusively from the
+separate configured OSC boolean path.
+
 ## Output boundary
 
 Outputs consume validated readings; they never scan for devices or know how a
@@ -301,17 +349,24 @@ The production Qt composition is now:
 ```text
 MainWindow
     -> QtMainPresenter
-        -> background command executor -> HeartRateService
+        -> HeartRateRuntime lifecycle
+            +-> ServiceHeartRateRuntime
+            |   +-> ManualHeartRateProvider or StandardBleHeartRateProvider
+            +-> OscCompatibilityRuntime
+                +-> OscHeartRateProvider + OscDatagramReceiver
+                +-> optional OscPacketRelay
+        -> background command executor -> HeartRateRuntime / HeartRateService
         -> background snapshot executor -> immutable MainWindowState
-    -> StandardBleHeartRateProvider
     -> SerializedHeartRateOutput
     -> Discord or Mock adapter
 ```
 
-The presenter starts acquisition automatically, maps Provider and Discord state
-without exposing adapters to widgets, and sends pause/resume commands through
-the command executor. A 200 ms snapshot timer schedules reads on a separate
-executor so the Qt GUI thread never waits on BLE or Discord locks.
+The presenter starts the selected runtime automatically, maps Provider and
+Discord state without exposing adapters to widgets, and sends pause/resume
+commands through the command executor. On shutdown it stops the runtime rather
+than closing the Service directly, ensuring optional OSC sockets and relay
+resources are released. A 200 ms snapshot timer schedules reads on a separate
+executor so the Qt GUI thread never waits on BLE, OSC, or Discord locks.
 
 ## Localization boundary
 

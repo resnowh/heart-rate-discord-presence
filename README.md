@@ -100,12 +100,38 @@ Copy-Item .\config.example.json (Join-Path $ConfigDir "config.json")
   "clear_presence_on_exit": true,
   "language": "auto",
   "discord_output_language": "follow_ui",
-  "selected_provider": "manual"
+  "selected_provider": "ble-standard"
 }
 ```
 
 即使没有配置文件，程序也会使用以上安全默认值。若 `mock_mode` 为 `false`
 但 Client ID 为空，程序仍会安全回退到 Mock Mode。
+
+## VRCUtil / HeartRate2OSC 兼容模式
+
+该模式必须由用户明确启用。程序不会自动修改 VRCUtil。编辑用户
+`config.json`：
+
+```json
+{
+  "selected_provider": "osc-heart-rate2osc",
+  "osc_compatibility_enabled": true,
+  "osc_listen_host": "127.0.0.1",
+  "osc_listen_port": 9011,
+  "osc_relay_enabled": true,
+  "osc_relay_host": "127.0.0.1",
+  "osc_relay_port": 9000,
+  "osc_value_path": "/avatar/parameters/hrs/value",
+  "osc_connection_path": "/avatar/parameters/hrs/connection"
+}
+```
+
+然后在 VRCUtil 设置中手动把全局 OSC Send 端口从 `9000` 改为 `9011`。
+本程序从 9011 获取 HeartRate2OSC 心率，同时把所有原始 OSC 包透明转发
+到 VRChat 默认接收端口 9000。关闭兼容模式前，应先把 VRCUtil 端口恢复
+为 9000。
+
+当前设置仍通过 JSON 修改；PySide6 设置窗口入口属于下一阶段。
 
 ## 配置 Discord Application / Client ID
 
@@ -127,7 +153,7 @@ Copy-Item .\config.example.json (Join-Path $ConfigDir "config.json")
   "clear_presence_on_exit": true,
   "language": "auto",
   "discord_output_language": "follow_ui",
-  "selected_provider": "manual"
+  "selected_provider": "ble-standard"
 }
 ```
 

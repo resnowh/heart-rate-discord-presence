@@ -12,11 +12,18 @@ from PySide6.QtWidgets import QApplication, QMessageBox
 
 from heart_rate_presence.models import ConnectionState, HeartRateReading, ProviderState
 from heart_rate_presence.providers.base import HeartRateProvider
+from heart_rate_presence.runtime import HeartRateRuntime
 from heart_rate_presence.services.heart_rate_service import HeartRateService
 from heart_rate_presence.ui_qt.theme import ThemeMode, apply_theme
 from heart_rate_presence.ui_qt.view_state import MainWindowState, StatusTone
 
 LOGGER = logging.getLogger(__name__)
+
+PROVIDER_SOURCE_NAMES = {
+    "ble-standard": "Xiaomi Smart Band 10",
+    "osc-heart-rate2osc": "VRCUtil HeartRate2OSC",
+    "manual": "Manual input",
+}
 
 STATUS_TEXT = {
     "zh-CN": {
@@ -98,6 +105,7 @@ class RuntimeSnapshot:
     reading_stale: bool = False
     manual_override_active: bool = False
     provider_message: str = ""
+    provider_source_id: str = ""
 
 
 def compose_main_window_state(
@@ -170,7 +178,10 @@ def compose_main_window_state(
         source_name=(
             snapshot.reading.source_name
             if snapshot.reading is not None and snapshot.reading.source_name
-            else "Xiaomi Smart Band 10"
+            else PROVIDER_SOURCE_NAMES.get(
+                snapshot.provider_source_id,
+                snapshot.provider_source_id or "Heart-rate source",
+            )
         ),
         is_running=is_running,
         status_message=status_message,
@@ -186,8 +197,7 @@ class QtMainPresenter(QObject):
     def __init__(
         self,
         app: QApplication,
-        service: HeartRateService,
-        provider: HeartRateProvider,
+        runtime: HeartRateRuntime,
         *,
         language: str,
         mock_mode: bool,
@@ -195,8 +205,9 @@ class QtMainPresenter(QObject):
     ) -> None:
         super().__init__()
         self._app = app
-        self._service = service
-        self._provider = provider
+        self._runtime = runtime
+        self._service: HeartRateService = runtime.service
+        self._provider: HeartRateProvider = runtime.provider
         self._language = language if language in STATUS_TEXT else "en"
         self._mock_mode = mock_mode
         self._clear_presence_on_exit = clear_presence_on_exit
@@ -244,7 +255,7 @@ class QtMainPresenter(QObject):
             ConnectionState.MOCK,
             ConnectionState.CONNECTING,
         }:
-            self._submit_command(self._service.connect)
+            self._submit_command(self._runtime.start)
 
     def stop_output(self) -> None:
         if self._pending_command_count or self._shutdown:
@@ -318,7 +329,7 @@ class QtMainPresenter(QObject):
             return
         self._shutdown = True
         self._timer.stop()
-        self._service.close(clear_presence=self._clear_presence_on_exit)
+        self._runtime.stop(clear_presence=self._clear_presence_on_exit)
         self._command_executor.shutdown(wait=False, cancel_futures=True)
         self._status_executor.shutdown(wait=False, cancel_futures=True)
 
@@ -376,6 +387,7 @@ class QtMainPresenter(QObject):
             reading_stale=self._service.reading_stale,
             manual_override_active=self._service.manual_override_active,
             provider_message=provider_status.message,
+            provider_source_id=self._provider.source_id,
         )
 
     def _emit_snapshot(self, future: Future[RuntimeSnapshot]) -> None:

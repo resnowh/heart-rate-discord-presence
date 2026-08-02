@@ -12,6 +12,7 @@ license = { text = "MIT" }
 authors = [{ name = "Heart Rate Discord Presence contributors" }]
 dependencies = [
     "pypresence>=4.6,<5",
+    "python-osc>=1.10,<2",
 ]
 
 [project.optional-dependencies]

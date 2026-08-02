@@ -360,9 +360,83 @@ The architectural refactor must add tests for:
 
 ### Scope protection
 
-- No BLE, OSC, history, alert, or third-party plugin dependency is required.
+- No BLE hardware, VRCUtil, VRChat, history, alert, or third-party plugin is
+  required for automated tests.
 - No non-functional controls for deferred features appear in the GUI.
 - Automated tests require no device, VRCUtil, VRChat, or Discord process.
+
+### OSC compatibility core
+
+The OSC tests use generated protocol messages, Mock subscribers/senders, and
+an ephemeral loopback UDP port. They cover:
+
+- HeartRate2OSC normalized values for BPM `0`, `109`, and `123`;
+- separate OSC boolean connection and disconnection messages;
+- OSC bundles, unrelated addresses, malformed packets, and invalid values;
+- disconnect clearing and reconnect recovery with the newest pending value;
+- one receiver distributing to multiple isolated consumers;
+- explicit occupied-port failure;
+- byte-preserving relay of unknown and malformed datagrams;
+- contained relay transport failures and idempotent cleanup.
+
+These tests do not require VRCUtil or VRChat. Live coexistence is a separate
+manual acceptance step, recorded below as completed on 2026-08-03.
+
+Six runtime integration tests additionally cover:
+
+- explicit opt-in and HeartRate2OSC Provider selection;
+- real loopback UDP through Provider, Service, and Mock Discord output;
+- one ingress shared by Provider parsing and byte-preserving relay;
+- occupied-port rollback without leaving Discord output connected;
+- duplicate-start rejection and idempotent shutdown.
+
+Six composition tests cover the production Qt selection boundary:
+
+- `ble-standard` remains the safe default;
+- manual Provider remains available for legacy/debug use;
+- explicit OSC selection creates `OscCompatibilityRuntime`;
+- OSC selection without the enable switch is rejected;
+- the basic Service runtime delegates start and stop correctly;
+- Presenter shutdown uses the runtime boundary rather than bypassing it.
+
+### Live VRCUtil coexistence acceptance — 2026-08-03
+
+The compatibility path was exercised with a real Xiaomi Smart Band 10,
+VRCUtil 3.3.1 / HeartRate2OSC 3.1.1, the source PySide6 application, and the
+local Discord desktop client:
+
+1. Back up both user configuration files.
+2. Set VRCUtil's global OSC Send port to `9011`.
+3. Select `osc-heart-rate2osc`, explicitly enable compatibility mode, listen
+   on `127.0.0.1:9011`, and relay to `127.0.0.1:9000`.
+4. Confirm the Qt UI reports `VRCUtil HeartRate2OSC · receiving` and displays
+   changing live BPM values.
+5. Confirm the Discord adapter connects and logs successful Rich Presence
+   updates from source `osc-heart-rate2osc`.
+6. Bind a temporary loopback receiver to port `9000` and confirm relayed
+   `/avatar/parameters/hrs/value` float packets and
+   `/avatar/parameters/hrs/connection` true packets arrive.
+
+Observed BPM values changed across the sample, including `84` through `74`,
+and the application continued updating Discord while VRCUtil retained the
+band connection. The application owned UDP `127.0.0.1:9011`; the temporary
+receiver captured two value and two connection packets on port `9000`.
+
+VRChat was not running during the initial application-side acceptance.
+Afterwards, the user entered a live VRChat session without changing the proxy
+topology and confirmed that VRChat successfully received the relayed OSC
+output. The complete coexistence path is therefore manually accepted:
+
+```text
+Xiaomi Smart Band 10
+-> VRCUtil / HeartRate2OSC
+-> application ingress on UDP 9011
+-> Discord Rich Presence
+-> application relay to VRChat on UDP 9000
+```
+
+This final VRChat observation is a user-confirmed manual acceptance, not an
+automated assertion of a particular avatar parameter or visual asset.
 
 ## Future device acceptance
 
