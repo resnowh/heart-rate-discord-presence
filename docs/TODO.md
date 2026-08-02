@@ -85,6 +85,49 @@ Xiaomi Smart Band 10 NFC
 -> Discord Rich Presence
 ```
 
+## Completed milestone: VRCUtil OSC coexistence
+
+Controlled proxy experiment completed on 2026-08-01:
+
+```text
+VRCUtil / HeartRate2OSC -> 127.0.0.1:9011
+-> capture + heart-rate decode + byte-identical relay
+-> 127.0.0.1:9000
+
+captured: 8 ingress / 8 forwarded
+forwarding: matching byte lengths and SHA-256 digests
+value path: /avatar/parameters/hrs/value, OSC float
+connection path: /avatar/parameters/hrs/connection, OSC T/F
+```
+
+Implementation status:
+
+1. [Completed] Shared `OscDatagramReceiver` owns one configurable UDP socket
+   and isolates independent subscribers.
+2. [Completed] HeartRate2OSC normalized-float codec and
+   `OscHeartRateProvider`.
+3. [Completed] Independent raw `OscPacketRelay` with injectable Mock sender.
+4. [Completed] Twenty-five OSC tests covering BPM `0`, normalized values,
+   malformed packets, bundles, disconnect, port occupation, consumer failure,
+   and unrelated-address relay.
+5. [Completed] Application configuration and `OscCompatibilityRuntime` start
+   and stop receiver, Provider, Service/output, and relay with rollback.
+6. [Completed] Select this runtime from the production Qt composition root when
+   `selected_provider` is `osc-heart-rate2osc`; keep the current BLE path
+   unchanged for `ble-standard`.
+7. [Next] Expose source selection and OSC values in the PySide6 settings
+   window.
+8. [Completed 2026-08-03] Real band, VRCUtil, this application, Discord, and
+   VRChat coexist successfully. The application received live BPM on `9011`,
+   updated real Discord Presence, relayed HeartRate2OSC value/connection
+   packets to `9000`, and the user confirmed VRChat received the relayed OSC.
+9. [Completed 2026-08-03] Final in-VRChat manual acceptance completed while
+   the Discord output path remained active.
+
+The permanent implementation must not edit VRCUtil settings automatically.
+The user explicitly enables compatibility mode and configures VRCUtil's global
+OSC destination as `9011`. Port conflicts must be shown as errors.
+
 ## MVP UI and lifecycle
 
 1. [Completed] Implement the serialized output worker and Qt presenter.
@@ -240,7 +283,9 @@ Manual debug behavior now implemented:
 ## Deferred after MVP
 
 - Additional device families and multiple simultaneous configured devices.
-- OSC/VRCUtil compatibility provider.
+- Production OSC/VRCUtil compatibility provider and transparent VRChat relay;
+  the tested core exists, while production configuration, UI composition, and
+  live VRChat acceptance remain.
 - History and statistics.
 - Abnormal-reading evaluation and final Discord warning copy.
 - Autostart, installer/signing, automatic updates, and emergency controls in

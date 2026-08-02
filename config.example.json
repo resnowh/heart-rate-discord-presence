@@ -6,5 +6,13 @@
   "clear_presence_on_exit": true,
   "language": "auto",
   "discord_output_language": "follow_ui",
-  "selected_provider": "manual"
+  "selected_provider": "ble-standard",
+  "osc_compatibility_enabled": false,
+  "osc_listen_host": "127.0.0.1",
+  "osc_listen_port": 9011,
+  "osc_relay_enabled": true,
+  "osc_relay_host": "127.0.0.1",
+  "osc_relay_port": 9000,
+  "osc_value_path": "/avatar/parameters/hrs/value",
+  "osc_connection_path": "/avatar/parameters/hrs/connection"
 }

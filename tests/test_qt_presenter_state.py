@@ -40,6 +40,22 @@ def test_connected_device_reading_maps_to_running_state():
     assert state.source_name == "Xiaomi Smart Band 10"
 
 
+def test_osc_provider_name_is_visible_before_first_reading():
+    state = compose_main_window_state(
+        RuntimeSnapshot(
+            connection_state=ConnectionState.MOCK,
+            provider_state=ProviderState.STARTING,
+            reading=None,
+            output_paused=False,
+            provider_source_id="osc-heart-rate2osc",
+        ),
+        language="en",
+        mock_mode=True,
+    )
+
+    assert state.source_name == "VRCUtil HeartRate2OSC"
+
+
 def test_paused_output_keeps_latest_monitored_reading_visible():
     state = compose_main_window_state(
         RuntimeSnapshot(
