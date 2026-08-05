@@ -37,6 +37,7 @@ class HeartRateService:
         mock_mode: bool = False,
         translator: Translator | None = None,
         stale_timeout_seconds: float = 10.0,
+        initial_output_paused: bool = False,
     ) -> None:
         if minimum_bpm >= maximum_bpm:
             raise ValueError("minimum_bpm must be less than maximum_bpm")
@@ -55,7 +56,7 @@ class HeartRateService:
         self._connection_state = ConnectionState.DISCONNECTED
         self._latest_reading: HeartRateReading | None = None
         self._manual_submission_active = False
-        self._output_paused = False
+        self._output_paused = initial_output_paused
         self._reading_stale = False
         self._stale_generation = 0
         self._stale_timer: Timer | None = None

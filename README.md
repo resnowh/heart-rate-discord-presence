@@ -99,13 +99,13 @@ migration:
 User configuration is stored at:
 
 ```text
-%APPDATA%\HeartRateDiscordPresence\config.json
+<application directory>\data\config.json
 ```
 
 Create it from the example:
 
 ```powershell
-$ConfigDir = Join-Path $env:APPDATA "HeartRateDiscordPresence"
+$ConfigDir = Join-Path (Get-Location) "data"
 New-Item -ItemType Directory -Force -Path $ConfigDir
 Copy-Item .\config.example.json (Join-Path $ConfigDir "config.json")
 ```
@@ -121,6 +121,7 @@ Safe defaults:
   "clear_presence_on_exit": true,
   "language": "auto",
   "discord_output_language": "follow_ui",
+  "theme": "system",
   "selected_provider": "ble-standard",
   "osc_compatibility_enabled": false,
   "osc_listen_host": "127.0.0.1",
@@ -141,18 +142,22 @@ warning. Local `config.json` is ignored by Git.
 Real Mode uses a Discord Application ID, also called a Client ID. It is not a
 password and does not grant access to a Discord account.
 
-For a source build:
+Formal releases and this source tree bundle the project's public official
+Application ID, so ordinary users do not configure or replace it. Mock Mode
+remains available for testing without Discord.
 
-1. Open the [Discord Developer Portal](https://discord.com/developers/applications).
-2. Create or select an application.
-3. Copy its **Application ID**.
-4. Set `discord_client_id` in the user configuration.
-5. Set `mock_mode` to `false`.
-6. Start the Discord desktop client, then start this application.
+Developers can test another numeric ID for the current process only:
 
-Do not enter a Discord user token anywhere in this project. A future official
-distribution can ship with the project owner's Application ID so end users do
-not need to create their own Discord application.
+```powershell
+.\.venv\Scripts\python.exe -m heart_rate_presence.ui_qt.application --developer-mode
+```
+
+The Developer settings page shows the official and current IDs, accepts a
+temporary override, and can restore the official ID immediately. Overrides
+are never written to `config.json`. A formal release build is blocked if the
+official ID in `build_identity.py` is missing or invalid.
+
+Do not enter a Discord user token anywhere in this project.
 
 Discord image assets are optional. Presence works without them.
 
@@ -201,8 +206,22 @@ OSC datagram to VRChat on `9000`.
 When the compatibility application is not running, restore VRCUtil's Send port
 to `9000` if VRChat still needs to receive VRCUtil directly.
 
-Source selection and OSC settings currently use JSON. A PySide6 settings page
-is planned.
+The PySide6 Settings page now saves and hot-switches Provider, Mock mode, UI
+language, Discord language, and theme. Language and theme can be previewed and
+canceled. Failed runtime composition, startup, or configuration saving restores
+the prior configuration and runtime. The OSC page configures the HeartRate2OSC
+listen port, raw-packet relay, and VRChat relay port.
+
+For direct BLE, Settings can run one cancelable scan lasting at most 8 seconds.
+The current connection remains active while scanning. A discovered band is
+used only after it is selected and **Apply** succeeds. The saved identity is a
+privacy-safe digest; the raw Bluetooth address is not written to configuration.
+
+Closing the main window minimizes the application to the system tray by
+default, so monitoring and Discord output continue. The first close explains
+this behavior and can be suppressed; Behavior settings can restore the
+explanation or change close to exit. Double-click the tray icon to restore the
+window, or choose **Exit** for normal cleanup and shutdown.
 
 ### Manual debug
 
@@ -249,11 +268,16 @@ safely falls back to Mock Mode.
 
 ```text
 Configuration:
-%APPDATA%\HeartRateDiscordPresence\config.json
+<application directory>\data\config.json
 
 Logs:
-%APPDATA%\HeartRateDiscordPresence\logs\heart-rate-presence.log
+<application directory>\logs\heart-rate-presence.log
 ```
+
+On first start, an existing `%APPDATA%\HeartRateDiscordPresence` directory
+triggers a choice between migrating old data and using fresh defaults. After a
+successful choice, the old directory is moved to the Windows Recycle Bin. A
+failure restores portable files and leaves the old directory intact.
 
 The project stores no Discord token and has no account database or cloud
 service.
@@ -330,11 +354,23 @@ See [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) for more cases.
 No. Direct BLE, manual debug, and Mock Mode are independent of VRChat and
 VRCUtil. VRCUtil is an optional compatibility Provider.
 
+## Next milestone
+
+The next release focuses on the program body: an in-window PySide6 settings
+center, saved BLE-device selection, transactional source/Mock/OSC switching,
+portable `data` and `logs` directories, and a Windows x64 portable ZIP.
+
+These are approved plans, not current behavior. Current builds still use the
+configuration paths documented above. Automatic updating has been designed but
+its implementation is paused until the configurable portable application is
+complete.
+
 ## Project documentation
 
 - [Product requirements](docs/PRODUCT_REQUIREMENTS.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Development plan](docs/DEVELOPMENT_PLAN.md)
+- [Configurable portable MVP](docs/CONFIGURABLE_PORTABLE_MVP.md)
 - [Test plan](docs/TEST_PLAN.md)
 - [PySide6 migration](docs/PYSIDE6_MIGRATION.md)
 - [VRCUtil integration](docs/VRCUTIL_INTEGRATION.md)
@@ -344,7 +380,8 @@ VRCUtil. VRCUtil is an optional compatibility Provider.
 
 ## Known limitations
 
-- The PySide6 settings page does not yet expose Provider and OSC configuration.
+- The current OSC page keeps loopback hosts and OSC address paths fixed; only
+  listen/relay ports and relay enablement are exposed.
 - The current PyInstaller output is a test package, not a signed installer.
 - Direct BLE support is currently validated only with Xiaomi Smart Band 10
   NFC.

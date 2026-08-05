@@ -50,6 +50,36 @@ class PrototypeController:
                 "Settings are planned for phase three.\n设置将在第三阶段实现。",
             )
 
+    def select_settings_category(self, category: str) -> None:
+        del category
+
+    def update_setting(self, field: str, value: object) -> None:
+        del field, value
+
+    def apply_settings(self) -> None:
+        return
+
+    def cancel_settings(self) -> None:
+        return
+
+    def back_from_settings(self) -> None:
+        return
+
+    def restore_settings_defaults(self) -> None:
+        return
+
+    def start_ble_scan(self) -> None:
+        return
+
+    def cancel_ble_scan(self) -> None:
+        return
+
+    def confirm_developer_client_id(self) -> None:
+        return
+
+    def restore_official_client_id(self) -> None:
+        return
+
     def open_manual_input(self) -> None:
         self.open_settings()
 
@@ -66,6 +96,9 @@ class PrototypeController:
     def cycle_theme(self) -> None:
         self.theme_index = (self.theme_index + 1) % len(self.themes)
         apply_theme(self.app, self.themes[self.theme_index])
+
+    def suppress_tray_close_notice(self) -> None:
+        return
 
     def _render(self) -> None:
         if self.window is None:

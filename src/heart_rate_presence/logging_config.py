@@ -6,13 +6,13 @@ import logging
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
-from heart_rate_presence.config import app_data_directory
+from heart_rate_presence.portable_storage import storage_layout
 
 LOG_FORMAT = "%(asctime)s %(levelname)s %(name)s %(message)s"
 
 
 def default_log_directory() -> Path:
-    return app_data_directory() / "logs"
+    return storage_layout().logs
 
 
 def configure_logging(log_directory: Path | None = None) -> Path | None:
@@ -45,8 +45,8 @@ def configure_logging(log_directory: Path | None = None) -> Path | None:
         if not file_exists:
             file_handler = RotatingFileHandler(
                 log_path,
-                maxBytes=1_000_000,
-                backupCount=3,
+                maxBytes=2_000_000,
+                backupCount=5,
                 encoding="utf-8",
             )
             file_handler.setFormatter(formatter)

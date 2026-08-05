@@ -1,18 +1,26 @@
 [CmdletBinding()]
 param(
-    [switch]$Clean
+    [switch]$Clean,
+    [switch]$Release
 )
 
 $ErrorActionPreference = "Stop"
 $ProjectRoot = Split-Path -Parent $PSScriptRoot
 $VenvPython = Join-Path $ProjectRoot ".venv\Scripts\python.exe"
-$BuildName = "HeartRateDiscordPresence-Qt-Test"
+$BuildName = if ($Release) { "HeartRateDiscordPresence" } else { "HeartRateDiscordPresence-Qt-Test" }
 
 if (-not (Test-Path -LiteralPath $VenvPython)) {
     throw "Project virtual environment not found. Run: python -m venv .venv"
 }
 
 Set-Location -LiteralPath $ProjectRoot
+
+if ($Release) {
+    & $VenvPython "scripts\validate_release_identity.py"
+    if ($LASTEXITCODE -ne 0) {
+        throw "Formal release requires a bundled official Discord Application ID."
+    }
+}
 
 $PythonBasePrefix = (& $VenvPython -c "import sys; print(sys.base_prefix)").Trim()
 if ($LASTEXITCODE -ne 0 -or -not $PythonBasePrefix) {

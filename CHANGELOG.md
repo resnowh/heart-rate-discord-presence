@@ -2,10 +2,44 @@
 
 All notable changes to this project are documented here.
 
-## [Unreleased]
+## [0.2.0] - 2026-08-03
 
 ### Added
 
+- A UI-independent `ConfigStore`/`JsonConfigStore` boundary with complete JSON
+  round-trip validation, atomic replacement, one previous valid backup,
+  temporary cleanup, and byte-exact rollback after save failure.
+- An in-window PySide6 Settings skeleton with framework-neutral state,
+  controller-only intent forwarding, category navigation, runtime
+  retranslation, and main-page replacement without configuration I/O.
+- Settings draft controls for Provider, Mock mode, GUI language, Discord
+  language, and theme, with reversible language/theme previews and dirty-draft
+  protection.
+- A toolkit-independent `RuntimeSettingsManager` that composes, starts, saves,
+  commits, or rolls back complete runtime changes; preserves Pause before
+  Provider startup; and rebuilds a closed prior OSC runtime when direct restart
+  is unavailable.
+- OSC Settings controls for the HeartRate2OSC listen port, raw-packet relay,
+  and VRChat relay port, with candidate UDP prebinding before old-listener
+  release and occupied-port rollback.
+- Privacy-safe saved BLE-device selection plus a cancelable one-round,
+  8-second manual scanner. Scanning leaves the active Provider connected and
+  requires explicit selection plus Apply before switching devices.
+- Localized PySide6 tray lifecycle with close-to-tray as the default,
+  one-time suppressible close explanation, double-click restore, Behavior
+  settings, and an explicit Exit path through normal application cleanup.
+- Portable `data`/`logs` path resolution, startup write probes, 2 MB rotating
+  logs with five backups, and transactional legacy `%APPDATA%` migration or
+  fresh-start handling with Windows Recycle Bin retirement and rollback.
+- A build-time official Discord Application ID boundary and hidden
+  `--developer-mode` settings with read-only official/current IDs,
+  session-only numeric override, immediate restore, persistence sanitization,
+  and formal-release preflight rejection when the official ID is empty.
+- Correct double-null Unicode buffering for Windows Recycle Bin operations on
+  application and legacy paths containing Chinese characters.
+- First-run materialization of a complete safe `data/config.json`, plus a
+  successful fresh PySide6 onedir build and packaged startup smoke test with
+  portable logs, developer mode, Qt plugins, and three locales.
 - Complete English, Simplified Chinese, and Japanese README editions with a
   language switcher and a maintenance policy tied to application-supported
   languages.
@@ -73,6 +107,14 @@ All notable changes to this project are documented here.
 
 ### Changed
 
+- The PySide6 Settings button now opens the in-window page instead of a
+  placeholder message box.
+- The OSC package lazily exports its runtime to remove an import-order cycle
+  exposed by the new isolated Qt tests.
+- Documented the approved configurable portable `0.2.0` milestone, including
+  in-window Settings, transactional hot switching, portable data/log storage,
+  legacy-data cleanup, ZIP-only distribution, and the explicitly paused
+  signed automatic-update design.
 - Manual input now produces a domain reading instead of passing a bare integer
   through the core.
 - `HeartRateService` depends on the generic output contract while the Discord

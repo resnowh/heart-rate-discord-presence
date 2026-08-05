@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Protocol
 
 from heart_rate_presence.models import ServiceResult
@@ -29,6 +30,14 @@ class HeartRateRuntime(Protocol):
     def stop(self, *, clear_presence: bool = True) -> None:
         """Stop the composition and release its resources."""
         ...
+
+
+@dataclass(frozen=True, slots=True)
+class RuntimeBundle:
+    """One complete runtime plus its effective Discord mode."""
+
+    runtime: HeartRateRuntime
+    effective_mock_mode: bool
 
 
 class ServiceHeartRateRuntime:

@@ -139,6 +139,11 @@ class StandardBleHeartRateProvider:
         with self._lock:
             self._status_callback = callback
 
+    def get_ble_device(self):
+        """Return a display-safe confirmed device when the transport provides it."""
+
+        return getattr(self._transport, "confirmed_device", None)
+
     def _run_transport(self) -> None:
         while not self._stop_event.is_set():
             with self._lock:

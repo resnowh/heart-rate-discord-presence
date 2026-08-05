@@ -67,18 +67,8 @@ class OscDatagramReceiver:
         with self._lock:
             if self._thread is not None and self._thread.is_alive():
                 raise RuntimeError("OSC datagram receiver is already started")
-
-            udp_socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-            try:
-                udp_socket.bind((self._listen_host, self._listen_port))
-                udp_socket.settimeout(self._receive_timeout)
-            except Exception:
-                udp_socket.close()
-                raise
-
-            host, port = udp_socket.getsockname()
-            self._socket = udp_socket
-            self._bound_endpoint = (str(host), int(port))
+            if self._socket is None:
+                self._bind_locked()
             self._stop_event.clear()
             self._thread = Thread(
                 target=self._run,
@@ -86,6 +76,15 @@ class OscDatagramReceiver:
                 daemon=True,
             )
             self._thread.start()
+
+    def prepare(self) -> None:
+        """Bind the endpoint without receiving, for transactional switching."""
+
+        with self._lock:
+            if self._thread is not None and self._thread.is_alive():
+                raise RuntimeError("OSC datagram receiver is already started")
+            if self._socket is None:
+                self._bind_locked()
 
     def stop(self) -> None:
         """Stop the worker and release the UDP endpoint."""
@@ -143,3 +142,15 @@ class OscDatagramReceiver:
                     handler(datagram, endpoint)
                 except Exception:
                     LOGGER.exception("OSC datagram consumer failed")
+
+    def _bind_locked(self) -> None:
+        udp_socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            udp_socket.bind((self._listen_host, self._listen_port))
+            udp_socket.settimeout(self._receive_timeout)
+        except Exception:
+            udp_socket.close()
+            raise
+        host, port = udp_socket.getsockname()
+        self._socket = udp_socket
+        self._bound_endpoint = (str(host), int(port))

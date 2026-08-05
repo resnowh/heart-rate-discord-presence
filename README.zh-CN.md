@@ -92,13 +92,13 @@ PySide6 程序启动后会自动启动选定的 Provider，并开始 Discord 输
 用户配置保存在：
 
 ```text
-%APPDATA%\HeartRateDiscordPresence\config.json
+<程序目录>\data\config.json
 ```
 
 从示例创建配置：
 
 ```powershell
-$ConfigDir = Join-Path $env:APPDATA "HeartRateDiscordPresence"
+$ConfigDir = Join-Path (Get-Location) "data"
 New-Item -ItemType Directory -Force -Path $ConfigDir
 Copy-Item .\config.example.json (Join-Path $ConfigDir "config.json")
 ```
@@ -114,6 +114,7 @@ Copy-Item .\config.example.json (Join-Path $ConfigDir "config.json")
   "clear_presence_on_exit": true,
   "language": "auto",
   "discord_output_language": "follow_ui",
+  "theme": "system",
   "selected_provider": "ble-standard",
   "osc_compatibility_enabled": false,
   "osc_listen_host": "127.0.0.1",
@@ -134,17 +135,20 @@ Copy-Item .\config.example.json (Join-Path $ConfigDir "config.json")
 Real 模式使用 Discord Application ID，也称 Client ID。它不是密码，也不能
 用于访问 Discord 账户。
 
-源码版本的配置步骤：
+正式发行版和当前源码都内置统一的公开官方 Application ID，普通用户不能
+配置或替换。没有 Discord 时仍可使用 Mock 模式测试。
 
-1. 打开 [Discord Developer Portal](https://discord.com/developers/applications)。
-2. 创建或选择一个 Application。
-3. 复制 **Application ID**。
-4. 在用户配置中填写 `discord_client_id`。
-5. 将 `mock_mode` 设为 `false`。
-6. 先启动 Discord 桌面客户端，再启动本程序。
+开发者可以仅为本次进程测试其他数字 ID：
 
-不得在本项目的任何位置填写 Discord 用户 Token。未来正式发行版可以附带
-项目所有者的 Application ID，普通用户不需要各自创建 Discord Application。
+```powershell
+.\.venv\Scripts\python.exe -m heart_rate_presence.ui_qt.application --developer-mode
+```
+
+“开发者”设置页会显示官方和当前 ID，可立即使用临时覆盖或恢复官方 ID。
+临时覆盖永远不会写入 `config.json`。`build_identity.py` 中的官方 ID 缺失或
+无效时，正式发行构建会被阻止。
+
+不得在本项目的任何位置填写 Discord 用户 Token。
 
 Discord 图片资源不是必需的，没有图片也可以正常显示 Presence。
 
@@ -191,7 +195,18 @@ VRChat 的 `9000` 端口。
 兼容程序未运行时，如果仍需让 VRChat 直接接收 VRCUtil，请把 VRCUtil 的
 Send 端口恢复为 `9000`。
 
-目前需要通过 JSON 选择数据源和设置 OSC。PySide6 设置页面仍在规划中。
+PySide6 设置页现在可以保存并热切换数据源、Mock 模式、界面语言、Discord
+语言和主题。语言与主题可以即时预览并通过“取消”恢复；运行时构建、启动或配置
+保存失败时会恢复旧配置和旧运行时。OSC 页面可以设置 HeartRate2OSC 监听端口、
+原始包转发开关和 VRChat 转发端口。
+
+直接 BLE 设置支持一轮最长 8 秒、可取消的手动扫描。扫描不会断开当前连接；
+发现的手环只有在用户选择并成功点击“应用”后才会切换。配置只保存隐私安全的
+设备标识摘要，不保存原始蓝牙地址。
+
+默认点击主窗口关闭按钮会最小化到系统托盘，心率监测和 Discord 输出会继续。
+首次关闭时会显示说明，可选择下次不再提示；“程序行为”设置可以恢复提示或改为
+关闭时退出。双击托盘图标可恢复窗口，选择“退出”会执行正常清理并结束程序。
 
 ### 手动调试
 
@@ -236,11 +251,15 @@ Mock 模式。
 
 ```text
 配置：
-%APPDATA%\HeartRateDiscordPresence\config.json
+<程序目录>\data\config.json
 
 日志：
-%APPDATA%\HeartRateDiscordPresence\logs\heart-rate-presence.log
+<程序目录>\logs\heart-rate-presence.log
 ```
+
+首次启动时，如果检测到 `%APPDATA%\HeartRateDiscordPresence`，程序会要求选择
+“迁移旧数据”或“使用全新配置”。成功后旧目录会进入 Windows 回收站；失败时会
+恢复便携目录的修改并保留旧目录。
 
 本项目不保存 Discord Token，也没有账户数据库或云端服务。
 
@@ -312,11 +331,21 @@ Windows 可能显示“未知发布者”警告。
 不需要。直接 BLE、手动调试和 Mock 模式均不依赖 VRChat 或 VRCUtil。
 VRCUtil 只是一个可选兼容 Provider。
 
+## 下一里程碑
+
+下一版本优先完善程序本体：主窗口内的 PySide6 设置中心、保存 BLE 设备、
+事务式切换数据源/Mock/OSC、软件目录内的 `data` 和 `logs`，以及 Windows
+x64 便携 ZIP。
+
+这些是已经确认的计划，不是当前已交付行为。当前构建仍使用上文所写的配置
+路径。自动更新方案已经完成调查，但在可配置便携程序完成前暂停实现。
+
 ## 项目文档
 
 - [产品需求](docs/PRODUCT_REQUIREMENTS.md)
 - [架构](docs/ARCHITECTURE.md)
 - [开发计划](docs/DEVELOPMENT_PLAN.md)
+- [可配置便携版 MVP](docs/CONFIGURABLE_PORTABLE_MVP.md)
 - [测试计划](docs/TEST_PLAN.md)
 - [PySide6 迁移](docs/PYSIDE6_MIGRATION.md)
 - [VRCUtil 集成](docs/VRCUTIL_INTEGRATION.md)
@@ -328,7 +357,8 @@ VRCUtil 只是一个可选兼容 Provider。
 
 ## 已知限制
 
-- PySide6 设置页面尚未提供 Provider 和 OSC 配置。
+- 当前 OSC 页面保持回环地址和 OSC 参数路径固定，只开放监听/转发端口及转发
+  开关。
 - 当前 PyInstaller 输出是测试包，不是已签名安装程序。
 - 直接 BLE 目前只使用小米手环 10 NFC 完成验证。
 - 心率警告、历史统计和医疗警告文案仍属于后续工作。

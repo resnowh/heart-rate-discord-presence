@@ -3,7 +3,7 @@
 ## The application starts in Mock mode
 
 This is expected when `mock_mode` is true or `discord_client_id` is empty.
-Edit `%APPDATA%\HeartRateDiscordPresence\config.json` and restart.
+Edit `data\config.json` beside the application and restart.
 
 ## Configuration is damaged
 
@@ -29,7 +29,7 @@ not overwrite the damaged file automatically.
 2. Confirm the Application ID is valid and `mock_mode` is false.
 3. Click Reconnect.
 4. Inspect:
-   `%APPDATA%\HeartRateDiscordPresence\logs\heart-rate-presence.log`.
+   `logs\heart-rate-presence.log` beside the application.
 5. Restart Discord, then retry.
 
 During development in the restricted Codex execution context, the installed
@@ -80,9 +80,9 @@ before the adapter is called.
 ## Logs are unavailable
 
 The application keeps console logging where a console exists and records a
-warning if it cannot create the log directory. Check `%APPDATA%` and directory
-permissions. The packaged `--windowed` build has no console, so fixing the log
-directory is important for diagnosis.
+warning if it cannot create the log directory. Check that the complete
+extracted application directory is writable. The packaged `--windowed` build
+has no console, so fixing the `logs` directory is important for diagnosis.
 
 ## Build warnings
 

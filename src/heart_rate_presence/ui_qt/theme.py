@@ -71,7 +71,9 @@ def apply_theme(app: QApplication, mode: ThemeMode) -> None:
             font-family: "Segoe UI";
             font-size: 14px;
         }}
-        QMainWindow, QWidget#central {{ background: {colors["window"]}; }}
+        QMainWindow, QWidget#central, QWidget#mainPage, QWidget#settingsPage {{
+            background: {colors["window"]};
+        }}
         QFrame#hero {{
             background: transparent;
             border: none;
@@ -101,6 +103,30 @@ def apply_theme(app: QApplication, mode: ThemeMode) -> None:
             color: {colors["button_text"]};
             border-color: {colors["accent"]};
             font-weight: 600;
+        }}
+        QFrame#settingsNavigation {{
+            background: transparent;
+            border: none;
+            border-right: 1px solid {colors["border"]};
+        }}
+        QPushButton#settingsNavButton {{
+            min-height: 34px;
+            padding: 0 10px;
+            text-align: left;
+            border-color: transparent;
+            background: transparent;
+        }}
+        QPushButton#settingsNavButton:hover {{
+            background: {colors["surface"]};
+            border-color: transparent;
+        }}
+        QPushButton#settingsNavButton:checked {{
+            background: {colors["surface"]};
+            border-color: {colors["border"]};
+            font-weight: 600;
+        }}
+        QPushButton#settingsBack {{
+            min-width: 62px;
         }}
         QToolButton {{
             min-width: 34px;

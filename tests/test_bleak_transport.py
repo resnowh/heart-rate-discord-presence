@@ -2,6 +2,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from heart_rate_presence.providers.ble_devices import privacy_safe_ble_id
 from heart_rate_presence.providers.bleak_transport import (
     BleakHeartRateTransport,
     BleDeviceAmbiguousError,
@@ -27,10 +28,11 @@ def test_initial_scan_rejects_multiple_matching_devices():
 
 
 def test_reconnect_selects_only_original_device_identity():
-    transport = BleakHeartRateTransport()
     original = _device("device-a")
     other = _device("device-b")
-    transport._preferred_address = "DEVICE-A"
+    transport = BleakHeartRateTransport(
+        preferred_device_id=privacy_safe_ble_id("DEVICE-A")
+    )
 
     assert transport._select_device([other, original]) is original
     assert transport._select_device([other]) is None
