@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
+from collections.abc import Callable
+
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
@@ -11,12 +14,15 @@ from PySide6.QtWidgets import (
     QMenu,
     QPushButton,
     QSizePolicy,
+    QStackedWidget,
     QToolButton,
     QVBoxLayout,
     QWidget,
 )
 
 from heart_rate_presence.ui_qt.contracts import MainWindowController
+from heart_rate_presence.ui_qt.settings_page import SettingsPage
+from heart_rate_presence.ui_qt.settings_state import SettingsState
 from heart_rate_presence.ui_qt.view_state import MainWindowState, StatusTone
 
 TEXT = {
@@ -65,6 +71,8 @@ TEXT = {
 class MainWindow(QMainWindow):
     """Render state and forward commands through a narrow controller."""
 
+    language_changed = Signal(str)
+
     def __init__(
         self,
         controller: MainWindowController,
@@ -75,6 +83,7 @@ class MainWindow(QMainWindow):
         self._controller = controller
         self._language = language if language in TEXT else "en"
         self._state: MainWindowState | None = None
+        self._close_handler: Callable[[QCloseEvent], None] | None = None
         self.setObjectName("mainWindow")
         self.setMinimumSize(520, 430)
         self.resize(560, 450)
@@ -84,7 +93,14 @@ class MainWindow(QMainWindow):
     def _build(self) -> None:
         central = QWidget(objectName="central")
         self.setCentralWidget(central)
-        outer = QVBoxLayout(central)
+        central_layout = QVBoxLayout(central)
+        central_layout.setContentsMargins(0, 0, 0, 0)
+        self.page_stack = QStackedWidget()
+        self.page_stack.setObjectName("mainPageStack")
+        central_layout.addWidget(self.page_stack)
+
+        self.main_page = QWidget(objectName="mainPage")
+        outer = QVBoxLayout(self.main_page)
         outer.setContentsMargins(28, 24, 28, 24)
         outer.setSpacing(16)
 
@@ -179,6 +195,14 @@ class MainWindow(QMainWindow):
         commands.addWidget(self.primary_button)
         outer.addLayout(commands)
 
+        self.settings_page = SettingsPage(
+            self._controller,
+            language=self._language,
+        )
+        self.page_stack.addWidget(self.main_page)
+        self.page_stack.addWidget(self.settings_page)
+        self.page_stack.setCurrentWidget(self.main_page)
+
     @staticmethod
     def _status_row(name: QLabel, value: QLabel) -> QHBoxLayout:
         row = QHBoxLayout()
@@ -209,6 +233,45 @@ class MainWindow(QMainWindow):
         self.status_message.setText(state.status_message)
         self.retranslate()
 
+    def show_settings(self, state: SettingsState) -> None:
+        """Render settings and replace the main content page."""
+
+        self.settings_page.render(state)
+        self.page_stack.setCurrentWidget(self.settings_page)
+
+    def render_settings(self, state: SettingsState) -> None:
+        """Update settings state without changing the current page."""
+
+        self.settings_page.render(state)
+
+    def show_main_page(self) -> None:
+        """Return to the live heart-rate page."""
+
+        self.page_stack.setCurrentWidget(self.main_page)
+
+    def set_language(self, language: str) -> None:
+        """Apply one presentation language without invoking the controller."""
+
+        if language not in TEXT or language == self._language:
+            return
+        self._language = language
+        self.retranslate()
+        self.language_changed.emit(language)
+
+    def set_close_handler(
+        self,
+        handler: Callable[[QCloseEvent], None],
+    ) -> None:
+        """Install the application-owned tray/exit close policy."""
+
+        self._close_handler = handler
+
+    def closeEvent(self, event: QCloseEvent) -> None:
+        if self._close_handler is None:
+            super().closeEvent(event)
+            return
+        self._close_handler(event)
+
     def retranslate(self) -> None:
         strings = TEXT[self._language]
         self.setWindowTitle(strings["title"])
@@ -229,6 +292,7 @@ class MainWindow(QMainWindow):
         self.manual_button.setText(strings["manual"])
         running = self._state.is_running if self._state else False
         self.primary_button.setText(strings["stop"] if running else strings["start"])
+        self.settings_page.set_language(self._language)
 
     @staticmethod
     def _status_mark(tone: StatusTone) -> str:
@@ -247,6 +311,5 @@ class MainWindow(QMainWindow):
     def _select_language(self, language: str) -> None:
         if language not in TEXT or language == self._language:
             return
-        self._language = language
-        self._controller.set_language(self._language)
-        self.retranslate()
+        self.set_language(language)
+        self._controller.set_language(language)

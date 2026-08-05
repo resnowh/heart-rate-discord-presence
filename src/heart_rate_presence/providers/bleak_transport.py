@@ -7,6 +7,11 @@ import logging
 from collections.abc import Buffer
 from threading import Event
 
+from heart_rate_presence.providers.ble_devices import (
+    HEART_RATE_SERVICE,
+    BleDeviceOption,
+    privacy_safe_ble_id,
+)
 from heart_rate_presence.providers.ble_standard import (
     XIAOMI_BAND_10_NAME,
     ConnectedCallback,
@@ -14,7 +19,6 @@ from heart_rate_presence.providers.ble_standard import (
     PayloadCallback,
 )
 
-HEART_RATE_SERVICE = "0000180d-0000-1000-8000-00805f9b34fb"
 HEART_RATE_MEASUREMENT = "00002a37-0000-1000-8000-00805f9b34fb"
 LOGGER = logging.getLogger(__name__)
 
@@ -38,6 +42,7 @@ class BleakHeartRateTransport:
         scan_seconds: float = 8.0,
         scan_interval: float = 2.0,
         poll_interval: float = 0.1,
+        preferred_device_id: str = "",
     ) -> None:
         if scan_attempts < 1:
             raise ValueError("scan_attempts must be at least one")
@@ -48,7 +53,12 @@ class BleakHeartRateTransport:
         self._scan_seconds = scan_seconds
         self._scan_interval = scan_interval
         self._poll_interval = poll_interval
-        self._preferred_address: str | None = None
+        self._preferred_device_id = preferred_device_id or None
+        self._confirmed_device: BleDeviceOption | None = None
+
+    @property
+    def confirmed_device(self) -> BleDeviceOption | None:
+        return self._confirmed_device
 
     def run(
         self,
@@ -130,7 +140,12 @@ class BleakHeartRateTransport:
             )
             if measurement is None:
                 raise RuntimeError("Heart Rate Measurement 0x2A37 not found")
-            self._preferred_address = str(device.address)
+            option = BleDeviceOption(
+                privacy_safe_ble_id(device.address),
+                XIAOMI_BAND_10_NAME,
+            )
+            self._preferred_device_id = option.device_id
+            self._confirmed_device = option
             on_connected(device.name or XIAOMI_BAND_10_NAME)
 
             def handle_payload(_sender: object, data: Buffer) -> None:
@@ -151,7 +166,9 @@ class BleakHeartRateTransport:
         )
         matches = []
         for device, advertisement in discovered.values():
-            services = {uuid.lower() for uuid in advertisement.service_uuids}
+            services = {
+                uuid.lower() for uuid in (advertisement.service_uuids or ())
+            }
             name = advertisement.local_name or device.name or ""
             if (
                 HEART_RATE_SERVICE in services
@@ -161,13 +178,13 @@ class BleakHeartRateTransport:
         return self._select_device(matches)
 
     def _select_device(self, matches):
-        if self._preferred_address is not None:
-            preferred = self._preferred_address.casefold()
+        if self._preferred_device_id is not None:
             return next(
                 (
                     device
                     for device in matches
-                    if str(device.address).casefold() == preferred
+                    if privacy_safe_ble_id(device.address)
+                    == self._preferred_device_id
                 ),
                 None,
             )

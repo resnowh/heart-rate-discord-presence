@@ -1,5 +1,31 @@
 # Heart Rate Discord Presence — Development Plan
 
+## Active milestone — configurable portable application
+
+The original five-stage v0.1 plan below is retained as project history. The
+current implementation priority is the configurable portable PySide6
+application defined in
+[`CONFIGURABLE_PORTABLE_MVP.md`](CONFIGURABLE_PORTABLE_MVP.md).
+
+Implementation sequence:
+
+1. introduce settings-state/controller boundaries and replace the PySide6
+   placeholder with the in-window Settings page;
+2. [Completed] implement validated atomic configuration write-back and runtime
+   transaction orchestration for Provider, Mock, GUI/Discord language, and
+   theme;
+3. [Completed] OSC ports, BLE selection, tray behavior, and developer-mode
+   settings;
+4. [Core completed] move configuration/logging to the writable portable
+   directory and implement safe `%APPDATA%` migration; packaged Windows
+   acceptance remains;
+5. [Onedir test build completed] cut the packaged UI over to PySide6, finish
+   manual release acceptance, and build the `0.2.0` Windows x64 portable ZIP.
+
+Automatic updates are not in this sequence. Their investigated design is
+recorded for later work, but implementation is paused until the five steps
+above pass.
+
 ## Objective
 
 Deliver v0.1 of a Windows desktop application that accepts a manually entered
@@ -198,17 +224,21 @@ Completed:
 2. verify Xiaomi Smart Band 10 NFC standard BLE Heart Rate Service;
 3. implement bounded scanning and direct `0x2A37` subscription.
 
-Next:
+Completed since this plan was first written:
 
 1. [Completed] publish provider callback readings through `HeartRateService`;
-2. [Core completed] connect Provider, SourceCoordinator, Service, and Output;
-   the production Discord composition root remains;
-3. implement the PySide6 worker/presenter path;
-4. test disconnect, stale data, reconnect, pause, and manual takeover;
-5. package and validate the single-device MVP.
+2. [Completed] connect Provider, SourceCoordinator, Service, and Output in the
+   production PySide6 composition;
+3. [Completed] implement the serialized PySide6 worker/presenter path;
+4. [Completed] test disconnect, stale data, reconnect, pause, and manual
+   takeover;
+5. [Completed] build and live-test the single-device PySide6 `onedir` package;
+6. [Completed] implement and accept the VRCUtil/HeartRate2OSC-to-Discord path
+   with transparent VRChat relay.
 
-Later versions may add OSC, opt-in history, alerts, custom templates, and more
-device families after separate reviews.
+The active next work is the settings/portable sequence at the top of this
+document. Later versions may add opt-in history, alerts, custom templates, more
+device families, and automatic updates after separate reviews.
 
 ### Multi-device acceptance requirements
 
@@ -239,13 +269,16 @@ device families after separate reviews.
 1. [Completed] Add a Qt-neutral `SourceCoordinator` and manual-only tests.
 2. [Completed] Narrowly change the core manual hard range from `30–240` to
    `0–300` and update boundary tests without moving validation into the UI.
-3. Add one serialized Qt worker and a presenter that produces immutable view
-   state.
-4. Implement the modal manual-debug dialog, Pause/Resume, reconnect backoff,
-   tray lifecycle, and separate monitored/output displays.
-5. Implement Settings Save/Cancel, reversible language/theme previews, and the
-   collapsed developer section.
-6. Add `pytest-qt`, worker, offscreen smoke, and Windows manual tests.
+3. [Completed] Add one serialized Qt worker and a presenter that produces
+   immutable view state.
+4. [Completed] Implement the manual-debug window, Pause/Resume, reconnect
+   behavior, tray lifecycle, and separate monitored/output displays.
+5. [Partially completed] Implement in-window Settings with
+   Apply/Cancel/Back, reversible language/theme previews, and transactional
+   Provider/Mock/OSC switching. The launch-argument-only Developer category
+   remains.
+6. [Current] Add configuration, settings-controller, rollback, portable path,
+   migration, and packaged acceptance tests.
 
 Exit gates:
 

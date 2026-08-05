@@ -93,6 +93,16 @@ class OscCompatibilityRuntime:
             self._started = True
         return result
 
+    def prepare(self) -> None:
+        """Reserve the configured ingress port before replacing another runtime."""
+
+        with self._lock:
+            if self._closed:
+                raise RuntimeError("OSC compatibility runtime is closed")
+            if self._started:
+                raise RuntimeError("OSC compatibility runtime is already started")
+        self._receiver.prepare()
+
     def stop(self, *, clear_presence: bool = True) -> None:
         """Stop Provider/output before releasing receiver and relay resources."""
 

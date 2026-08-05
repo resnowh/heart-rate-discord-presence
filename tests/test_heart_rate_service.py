@@ -336,6 +336,25 @@ def test_pause_keeps_monitoring_and_resume_publishes_latest():
     service.close()
 
 
+def test_initial_pause_prevents_publish_during_runtime_startup():
+    provider = StreamingProvider()
+    presence = MockDiscordPresenceClient()
+    service = HeartRateService(
+        provider,
+        presence,
+        mock_mode=True,
+        initial_output_paused=True,
+    )
+
+    assert service.connect().ok
+    reading = provider.emit(72)
+
+    assert service.output_paused is True
+    assert service.latest_reading == reading
+    assert presence.updates == []
+    service.close()
+
+
 def test_manual_update_during_pause_does_not_resume_output(service_parts):
     service, provider, presence = service_parts
     assert service.update_heart_rate(80).ok

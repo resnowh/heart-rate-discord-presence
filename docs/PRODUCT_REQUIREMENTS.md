@@ -24,22 +24,27 @@ sent to Discord.
 
 ## Current development scope
 
-The current development version includes the architectural refactor and the
-first verified physical-device provider:
+The current development version includes the architectural refactor, the first
+verified physical-device provider, and the optional VRCUtil compatibility
+runtime:
 
 1. shared `HeartRateReading`, Provider, Output, and `SourceCoordinator`
    contracts;
 2. adapted manual and Discord implementations;
 3. Simplified Chinese, English, and Japanese localization foundations;
 4. `StandardBleHeartRateProvider` and Bleak transport;
-5. verified Xiaomi Smart Band 10 NFC `0x180D / 0x2A37` acquisition.
+5. verified Xiaomi Smart Band 10 NFC `0x180D / 0x2A37` acquisition;
+6. automatic Provider-to-Service-to-Discord routing, disconnect handling,
+   bounded reconnect, Pause/Resume, and stale-reading invalidation;
+7. VRCUtil/HeartRate2OSC input with a byte-preserving VRChat OSC relay.
 
-BLE readings are not yet automatically published by `HeartRateService`, and the
-production PySide6 composition root is not complete. Therefore the current
-branch is not yet a physical-device MVP.
+The direct BLE-to-Discord and VRCUtil-to-application-to-Discord/VRChat paths
+have both passed live acceptance. The PySide6 settings page, persistent device
+selection and portable-storage core are implemented; packaged migration
+acceptance and public release packaging remain incomplete.
 
-OSC output, history storage, alert evaluation, and arbitrary third-party
-plugins remain outside the current MVP.
+History storage, alert evaluation, arbitrary third-party plugins, and general
+multi-output remain outside the current milestone.
 
 ## Input-source requirements
 
@@ -205,10 +210,18 @@ Alert wording and Discord presentation remain TODO and require another review.
 
 ## Configuration migration
 
-Existing `%APPDATA%\HeartRateDiscordPresence\config.json` files remain
-compatible.
+The portable-storage core stores its configuration under
+`data\config.json` beside the packaged application. Existing
+`%APPDATA%\HeartRateDiscordPresence` data remains import-compatible.
 
-- Existing Discord Client IDs and recognized settings are preserved.
+- On first portable start, the user chooses `Migrate old data` or
+  `Use fresh configuration`.
+- A successful migration validates the copied data before activating it.
+- After either successful choice, the old directory is moved to the Windows
+  Recycle Bin so no unmanaged legacy directory remains.
+- Any failure leaves the old directory intact.
+- Existing recognized settings are preserved; ordinary-user Client ID
+  overrides are replaced by the release's official ID.
 - Missing new fields use safe defaults.
 - A migration that writes a changed configuration creates `config.json.bak`
   first.
@@ -232,7 +245,6 @@ compatible.
 The following are documented but must not appear as non-functional GUI
 controls:
 
-- unimplemented BLE device selection and reconnection controls;
 - device-specific authentication;
 - automatic provider identification;
 - OSC, log, and WebSocket outputs;
@@ -273,10 +285,33 @@ remains available until a separately reviewed Qt cutover.
 ### Settings and Discord identity
 
 - Release builds include the project's public Discord Application ID.
-- A collapsed developer section permits numeric ID override and Mock changes.
-- Settings use Save/Cancel and reversible language/theme previews.
+- Ordinary users cannot edit the Client ID.
+- `--developer-mode` enables a session-only Developer category with read-only
+  official/current IDs, temporary numeric override, and Restore Official ID.
+- Settings are an in-window page with Apply/Cancel/Back and reversible
+  language/theme previews.
+- Data source, Mock mode, and OSC ports hot-switch transactionally.
+- A failed switch retains or restores the last working runtime and
+  configuration.
+- A user Pause remains active across every settings transaction.
 - Reconnect backoff is 2, 5, 10, 30, and 60 seconds, then once per minute.
 - A confirmed invalid Client ID stops retries and directs the user to settings.
 
-These requirements exclude physical-device support, history implementation,
-alert evaluation, and emergency controls inside the manual dialog.
+### Portable storage and distribution
+
+- The public application is a Windows x64 PyInstaller `onedir` ZIP.
+- ZIPs are for fresh extraction; there is no installer or single-file build.
+- Configuration is stored in `data`; logs are stored in `logs`.
+- The application never falls back to `%APPDATA%` or `%LOCALAPPDATA%` after the
+  portable migration is delivered.
+- An unwritable program directory causes a clear startup failure without
+  requesting administrator privileges.
+- Logs rotate at 2 MB with five historical files.
+- The first planned public portable version is `0.2.0`.
+- Automatic-update implementation is paused until the program body is
+  complete. Its approved future contract is documented in
+  `CONFIGURABLE_PORTABLE_MVP.md`.
+
+These requirements exclude history implementation, alert evaluation,
+additional device families, automatic-update implementation, and emergency
+controls inside the manual dialog.

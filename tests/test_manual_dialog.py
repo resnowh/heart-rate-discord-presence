@@ -21,6 +21,36 @@ class FakeController:
     def open_settings(self):
         pass
 
+    def select_settings_category(self, category):
+        pass
+
+    def update_setting(self, field, value):
+        pass
+
+    def apply_settings(self):
+        pass
+
+    def cancel_settings(self):
+        pass
+
+    def back_from_settings(self):
+        pass
+
+    def restore_settings_defaults(self):
+        pass
+
+    def start_ble_scan(self):
+        pass
+
+    def cancel_ble_scan(self):
+        pass
+
+    def confirm_developer_client_id(self):
+        pass
+
+    def restore_official_client_id(self):
+        pass
+
     def open_manual_input(self):
         pass
 

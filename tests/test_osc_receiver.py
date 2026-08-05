@@ -77,3 +77,36 @@ def test_receiver_reports_occupied_port():
     assert receiver.local_endpoint is None
     assert not receiver.is_running
     blocker.close()
+
+
+def test_prepare_reserves_port_and_start_reuses_reservation():
+    receiver = OscDatagramReceiver(listen_port=0)
+
+    receiver.prepare()
+    endpoint = receiver.local_endpoint
+
+    assert endpoint is not None
+    assert not receiver.is_running
+    blocker = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    with pytest.raises(OSError):
+        blocker.bind(endpoint)
+    blocker.close()
+
+    receiver.start()
+    assert receiver.local_endpoint == endpoint
+    assert receiver.is_running
+    receiver.stop()
+
+
+def test_prepare_reports_occupied_port_without_starting():
+    blocker = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    blocker.bind(("127.0.0.1", 0))
+    port = blocker.getsockname()[1]
+    receiver = OscDatagramReceiver(listen_port=port)
+
+    with pytest.raises(OSError):
+        receiver.prepare()
+
+    assert receiver.local_endpoint is None
+    assert not receiver.is_running
+    blocker.close()

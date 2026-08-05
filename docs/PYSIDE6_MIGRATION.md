@@ -50,10 +50,11 @@ controller. The production controller will execute blocking service work on a
 Qt worker thread and return state changes to the GUI thread through queued Qt
 signals. The static prototype uses a fake controller and never invokes Discord.
 
-## Confirmed phase-two behavior
+## Confirmed runtime behavior
 
-- Phase two integrates only the existing manual provider and Discord output.
-  Physical devices, history, alert evaluation, and multi-output remain deferred.
+- The production Qt composition integrates manual debug, standard BLE,
+  HeartRate2OSC input, and Discord output. History, alert evaluation, general
+  multi-output, and additional device families remain deferred.
 - A session starts at `80 BPM`, publishes after Discord connects, and does not
   remember a changed manual value across restarts.
 - Pause clears Presence but keeps RPC available. Reconnect never overrides a
@@ -96,9 +97,8 @@ provider reading routed to outputs:
 providers -> SourceCoordinator -> HeartRateService -> outputs
 ```
 
-Phase two implements only the manual path. Its protocol reserves
-save/temporary-takeover/restore semantics for future providers without adding
-BLE, scanning, or parallel-provider execution now.
+The production path routes the selected BLE or HeartRate2OSC Provider while
+retaining save/temporary-takeover/restore semantics for manual debug.
 
 ## Proposed directory structure
 
@@ -154,14 +154,15 @@ not require Qt. Install the prototype with `pip install -e ".[qt]"`.
 
 ## Settings and lifecycle
 
-- Settings use Save and Cancel. Language and theme may preview immediately;
-  Cancel restores the previous values.
+- Settings are an in-window page using Apply, Cancel, and Back. Language and
+  theme may preview immediately; Cancel restores the previous values.
 - Saving a Client ID or Mock-mode change clears and closes the old RPC session,
   then reconnects in the background. A paused session remains paused.
 - Release builds contain the project's public Discord Application ID. Ordinary
   users do not configure one.
-- Numeric Client ID override and Mock mode live in a collapsed Advanced /
-  Developer section. Real mode cannot be saved with an empty override.
+- Ordinary users cannot edit the Client ID. `--developer-mode` exposes a
+  session-only Developer category for temporary numeric override, Restore
+  Official ID, and development controls.
 - Closing the main window minimizes to tray and shows a one-time explanation.
   Tray Exit clears Presence, closes resources, and exits without confirmation.
 - The tray tooltip describes what Discord currently displays, including manual
@@ -184,10 +185,9 @@ application:
    troubleshooting transparent.
 2. Add an explicit Qt spec file and verify the Windows platform plugin, locale
    JSON files, tray behavior, and clean-machine startup.
-3. Evaluate the official `pyside6-deploy` workflow (Nuitka-based) before the
-   first public Qt release; choose one release pipeline after size, startup,
-   antivirus, and signing tests.
-4. Only consider `onefile` after the `onedir` build is stable.
+3. Publish the complete `onedir` directory as a Windows x64 portable ZIP.
+4. Do not produce an installer or `onefile` build for the approved portable
+   milestone.
 
 ## Phases and acceptance criteria
 
@@ -214,10 +214,24 @@ application:
 
 ### Phase 3 — settings and runtime behavior
 
-- Settings edit existing configuration without duplicating validation.
+- [Form slice completed] `QStackedWidget` replaces the settings message box with
+  an in-window `SettingsPage`, immutable `SettingsState`, narrow
+  `SettingsController`, category navigation, footer intent forwarding, and
+  draft controls for Provider, Mock, GUI language, Discord language, and theme.
+- [Form slice completed] Language and theme preview immediately; Cancel
+  restores the base configuration, Back protects a dirty draft, and Apply
+  runs on the background command worker.
+- [Core transaction completed] Settings edit existing configuration without
+  duplicating validation and transactionally hot-switch Provider, Mock, UI
+  language, Discord language, and theme. Failure restores the prior runtime
+  and configuration while preserving Pause before Provider startup.
+- [Completed] OSC listen/relay controls use port-specific prebinding: an
+  occupied candidate listen port fails before the old listener is released.
 - Language changes update both UI and the next rate-limited Discord output.
 - System/light/dark/high-contrast modes and tray lifecycle pass manual tests.
 - Provider selection remains behind the provider interface.
+- Portable `data` and `logs` paths, bounded rotation, saved-device selection,
+  and legacy `%APPDATA%` migration pass automated and packaged tests.
 
 ### Phase 4 — packaging and cutover
 
@@ -231,3 +245,7 @@ are manually confirmed.
 - High-DPI, tray, localization resources, logs, and Discord IPC are verified.
 - The Qt entry point becomes default only after parity acceptance.
 - Legacy Tkinter code is removed in a later, separately reviewed change.
+
+The active contract for phases 3 and 4 is
+[`CONFIGURABLE_PORTABLE_MVP.md`](CONFIGURABLE_PORTABLE_MVP.md). Automatic
+updating is documented there but paused until this cutover is complete.

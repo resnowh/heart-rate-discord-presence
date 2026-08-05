@@ -14,6 +14,7 @@ from heart_rate_presence.osc.receiver import OscDatagramReceiver
 from heart_rate_presence.osc.relay import OscPacketRelay
 from heart_rate_presence.osc.runtime import OscCompatibilityRuntime
 from heart_rate_presence.outputs.base import HeartRateOutput
+from heart_rate_presence.outputs.serialized import SerializedHeartRateOutput
 from heart_rate_presence.presence.base import DiscordPresenceClient
 from heart_rate_presence.presence.discord_rpc import DiscordRpcPresenceClient
 from heart_rate_presence.presence.mock import MockDiscordPresenceClient
@@ -24,7 +25,11 @@ from heart_rate_presence.providers.ble_standard import (
 )
 from heart_rate_presence.providers.manual import ManualHeartRateProvider
 from heart_rate_presence.providers.osc_heart_rate import OscHeartRateProvider
-from heart_rate_presence.runtime import HeartRateRuntime, ServiceHeartRateRuntime
+from heart_rate_presence.runtime import (
+    HeartRateRuntime,
+    RuntimeBundle,
+    ServiceHeartRateRuntime,
+)
 from heart_rate_presence.services.heart_rate_service import HeartRateService
 
 LOGGER = logging.getLogger(__name__)
@@ -66,6 +71,7 @@ def create_osc_compatibility_runtime(
     *,
     effective_mock_mode: bool,
     translator: Translator,
+    initial_output_paused: bool = False,
 ) -> OscCompatibilityRuntime:
     """Compose the opt-in HeartRate2OSC input and transparent relay runtime."""
 
@@ -98,6 +104,7 @@ def create_osc_compatibility_runtime(
         maximum_bpm=config.maximum_bpm,
         mock_mode=effective_mock_mode,
         translator=translator,
+        initial_output_paused=initial_output_paused,
     )
     return OscCompatibilityRuntime(
         receiver,
@@ -114,6 +121,7 @@ def create_heart_rate_runtime(
     effective_mock_mode: bool,
     translator: Translator,
     ble_transport: BleHeartRateTransport | None = None,
+    initial_output_paused: bool = False,
 ) -> HeartRateRuntime:
     """Compose the runtime selected by configuration without involving the UI."""
 
@@ -123,6 +131,7 @@ def create_heart_rate_runtime(
             output,
             effective_mock_mode=effective_mock_mode,
             translator=translator,
+            initial_output_paused=initial_output_paused,
         )
 
     provider: HeartRateProvider
@@ -132,7 +141,9 @@ def create_heart_rate_runtime(
                 BleakHeartRateTransport,
             )
 
-            ble_transport = BleakHeartRateTransport()
+            ble_transport = BleakHeartRateTransport(
+                preferred_device_id=config.ble_device_id,
+            )
         provider = StandardBleHeartRateProvider(ble_transport)
     elif config.selected_provider == "manual":
         provider = ManualHeartRateProvider()
@@ -146,6 +157,32 @@ def create_heart_rate_runtime(
         maximum_bpm=config.maximum_bpm,
         mock_mode=effective_mock_mode,
         translator=translator,
+        initial_output_paused=initial_output_paused,
     )
     return ServiceHeartRateRuntime(provider, service)
+
+
+def create_runtime_bundle(
+    config: AppConfig,
+    *,
+    initial_output_paused: bool = False,
+    ble_transport: BleHeartRateTransport | None = None,
+) -> RuntimeBundle:
+    """Compose one complete replaceable Provider-to-output runtime."""
+
+    raw_output, effective_mock_mode = create_presence_client(config)
+    output = SerializedHeartRateOutput(raw_output)
+    ui_language, _ = configured_languages(config)
+    runtime = create_heart_rate_runtime(
+        config,
+        output,
+        effective_mock_mode=effective_mock_mode,
+        translator=Translator(ui_language),
+        ble_transport=ble_transport,
+        initial_output_paused=initial_output_paused,
+    )
+    return RuntimeBundle(
+        runtime=runtime,
+        effective_mock_mode=effective_mock_mode,
+    )
 

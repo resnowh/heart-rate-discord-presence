@@ -5,15 +5,33 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from threading import Event
 
 from PySide6.QtCore import QObject, QTimer, Signal
-from PySide6.QtWidgets import QApplication, QMessageBox
+from PySide6.QtWidgets import QApplication
 
+from heart_rate_presence.build_identity import official_discord_client_id
+from heart_rate_presence.config import AppConfig
+from heart_rate_presence.localization import resolve_ui_language
 from heart_rate_presence.models import ConnectionState, HeartRateReading, ProviderState
 from heart_rate_presence.providers.base import HeartRateProvider
+from heart_rate_presence.providers.ble_devices import (
+    BleDeviceOption,
+    BleDeviceScanner,
+    BleDeviceScanResult,
+)
 from heart_rate_presence.runtime import HeartRateRuntime
+from heart_rate_presence.runtime_settings import (
+    RuntimeSettingsManager,
+    RuntimeSettingsResult,
+)
 from heart_rate_presence.services.heart_rate_service import HeartRateService
+from heart_rate_presence.ui_qt.settings_state import (
+    SettingsCategory,
+    SettingsNotice,
+    SettingsState,
+)
 from heart_rate_presence.ui_qt.theme import ThemeMode, apply_theme
 from heart_rate_presence.ui_qt.view_state import MainWindowState, StatusTone
 
@@ -43,8 +61,6 @@ STATUS_TEXT = {
         "source_stale": "数据已过期",
         "manual": "正在向 Discord 输出手动调试心率；设备监测仍在继续。",
         "connect_failed": "启动失败：{message}",
-        "settings_title": "设置",
-        "settings_body": "设置窗口将在下一阶段接入；当前配置来自用户配置文件。",
     },
     "en": {
         "connected": "Connected",
@@ -65,11 +81,6 @@ STATUS_TEXT = {
             "Sending manual debug heart rate to Discord; device monitoring continues."
         ),
         "connect_failed": "Startup failed: {message}",
-        "settings_title": "Settings",
-        "settings_body": (
-            "The settings window will be connected next. Current values come "
-            "from the user configuration file."
-        ),
     },
     "ja": {
         "connected": "接続済み",
@@ -88,8 +99,6 @@ STATUS_TEXT = {
         "source_stale": "データ期限切れ",
         "manual": "手動デバッグ心拍数を Discord に送信中です。デバイス監視は継続します。",
         "connect_failed": "起動に失敗しました: {message}",
-        "settings_title": "設定",
-        "settings_body": "設定画面は次の段階で接続します。現在はユーザー設定ファイルを使用します。",
     },
 }
 
@@ -202,6 +211,10 @@ class QtMainPresenter(QObject):
         language: str,
         mock_mode: bool,
         clear_presence_on_exit: bool,
+        config: AppConfig | None = None,
+        settings_manager: RuntimeSettingsManager | None = None,
+        ble_scanner: BleDeviceScanner | None = None,
+        developer_mode: bool = False,
     ) -> None:
         super().__init__()
         self._app = app
@@ -211,6 +224,10 @@ class QtMainPresenter(QObject):
         self._language = language if language in STATUS_TEXT else "en"
         self._mock_mode = mock_mode
         self._clear_presence_on_exit = clear_presence_on_exit
+        self._settings_manager = settings_manager
+        self._ble_scanner = ble_scanner
+        self._developer_mode = developer_mode
+        self._ble_scan_stop_event: Event | None = None
         self._window = None
         self._command_executor = ThreadPoolExecutor(
             max_workers=1,
@@ -224,6 +241,19 @@ class QtMainPresenter(QObject):
         self._snapshot_pending = False
         self._shutdown = False
         self._last_error = ""
+        self._settings_base_config = (
+            settings_manager.config
+            if settings_manager is not None
+            else config
+            or AppConfig(language=language, mock_mode=mock_mode)
+        )
+        self._settings_draft_config = self._settings_base_config
+        self._ble_devices = self._initial_ble_devices(
+            self._settings_base_config
+        )
+        self._settings_state = self._settings_state_from_config(
+            self._settings_draft_config
+        )
         self._manual_dialog = None
         self._manual_begin_pending = False
         self._themes = (
@@ -263,14 +293,252 @@ class QtMainPresenter(QObject):
         self._submit_command(self._service.pause_output)
 
     def open_settings(self) -> None:
-        if self._window is None:
+        if self._window is None or self._shutdown:
             return
-        text = STATUS_TEXT[self._language]
-        QMessageBox.information(
-            self._window,
-            text["settings_title"],
-            text["settings_body"],
+        self._settings_draft_config = self._settings_base_config
+        self._merge_current_ble_device()
+        self._settings_state = self._settings_state_from_config(
+            self._settings_draft_config,
+            selected_category=self._settings_state.selected_category,
         )
+        self._window.show_settings(self._settings_state)
+
+    def select_settings_category(self, category: str) -> None:
+        try:
+            selected = SettingsCategory(category)
+        except ValueError:
+            return
+        if selected is SettingsCategory.DEVELOPER and not self._settings_state.developer_mode:
+            return
+        self._settings_state = replace(
+            self._settings_state,
+            selected_category=selected,
+            notice=SettingsNotice.NONE,
+        )
+        self._render_settings()
+
+    def update_setting(self, field: str, value: object) -> None:
+        replacements: dict[str, object]
+        if field == "selected_provider" and value in {
+            "ble-standard",
+            "osc-heart-rate2osc",
+        }:
+            replacements = {
+                field: value,
+                "osc_compatibility_enabled": value == "osc-heart-rate2osc",
+            }
+        elif field == "mock_mode" and isinstance(value, bool):
+            replacements = {field: value}
+        elif field == "language" and value in {"auto", "zh-CN", "en", "ja"}:
+            replacements = {field: value}
+        elif field == "discord_output_language" and value in {
+            "follow_ui",
+            "zh-CN",
+            "en",
+            "ja",
+        }:
+            replacements = {field: value}
+        elif field == "theme" and value in {"system", "light", "dark"}:
+            replacements = {field: value}
+        elif field in {"close_to_tray", "show_tray_close_notice"} and isinstance(
+            value,
+            bool,
+        ):
+            replacements = {field: value}
+        elif field in {"osc_listen_port", "osc_relay_port"} and (
+            isinstance(value, int)
+            and not isinstance(value, bool)
+            and 1 <= value <= 65_535
+        ):
+            replacements = {field: value}
+        elif field == "osc_relay_enabled" and isinstance(value, bool):
+            replacements = {field: value}
+        elif field == "ble_device_id" and isinstance(value, str):
+            option = next(
+                (
+                    device
+                    for device in self._ble_devices
+                    if device.device_id == value
+                ),
+                None,
+            )
+            if value and option is None:
+                LOGGER.warning("Ignored unknown BLE device selection")
+                return
+            replacements = {
+                "ble_device_id": value,
+                "ble_device_name": option.label if option is not None else "",
+            }
+        elif field == "developer_client_id_input" and self._developer_mode:
+            if not isinstance(value, str):
+                return
+            self._settings_state = replace(
+                self._settings_state,
+                developer_client_id_input=value.strip(),
+                notice=SettingsNotice.NONE,
+            )
+            self._render_settings()
+            return
+        else:
+            LOGGER.warning("Ignored invalid settings draft field=%s", field)
+            return
+
+        self._settings_draft_config = replace(
+            self._settings_draft_config,
+            **replacements,
+        )
+        if field == "language":
+            self._apply_ui_language(
+                resolve_ui_language(self._settings_draft_config.language)
+            )
+        elif field == "theme":
+            apply_theme(self._app, ThemeMode(self._settings_draft_config.theme))
+        self._settings_state = self._settings_state_from_config(
+            self._settings_draft_config,
+            selected_category=self._settings_state.selected_category,
+        )
+        self._render_settings()
+
+    def apply_settings(self) -> None:
+        if self._pending_command_count:
+            return
+        if self._settings_draft_config == self._settings_base_config:
+            notice = SettingsNotice.NO_CHANGES
+        elif self._settings_manager is None:
+            notice = SettingsNotice.APPLY_PENDING
+        else:
+            self._settings_state = replace(
+                self._settings_state,
+                notice=SettingsNotice.APPLYING,
+                notice_detail="",
+            )
+            self._render_settings()
+            self._submit_command(
+                lambda: self._settings_manager.apply(
+                    self._settings_draft_config
+                ),
+                action="settings_apply",
+            )
+            return
+        self._settings_state = self._settings_state_from_config(
+            self._settings_draft_config,
+            selected_category=self._settings_state.selected_category,
+            notice=notice,
+        )
+        self._render_settings()
+
+    def cancel_settings(self) -> None:
+        self.cancel_ble_scan()
+        self._restore_settings_preview()
+        self._settings_draft_config = self._settings_base_config
+        self._settings_state = self._settings_state_from_config(
+            self._settings_base_config,
+            selected_category=self._settings_state.selected_category,
+        )
+        if self._window is not None:
+            self.cancel_ble_scan()
+            self._window.show_main_page()
+
+    def back_from_settings(self) -> None:
+        if self._settings_draft_config != self._settings_base_config:
+            self._settings_state = replace(
+                self._settings_state,
+                notice=SettingsNotice.UNSAVED_CHANGES,
+            )
+            self._render_settings()
+            return
+        if self._window is not None:
+            self._window.show_main_page()
+
+    def restore_settings_defaults(self) -> None:
+        defaults = AppConfig()
+        category = self._settings_state.selected_category
+        if category is SettingsCategory.DATA_SOURCE:
+            self.update_setting("selected_provider", defaults.selected_provider)
+            self.update_setting("ble_device_id", defaults.ble_device_id)
+        elif category is SettingsCategory.DISCORD:
+            self.update_setting("mock_mode", defaults.mock_mode)
+            self.update_setting(
+                "discord_output_language",
+                defaults.discord_output_language,
+            )
+        elif category is SettingsCategory.APPEARANCE:
+            self.update_setting("language", defaults.language)
+            self.update_setting("theme", defaults.theme)
+        elif category is SettingsCategory.OSC:
+            self.update_setting("osc_listen_port", defaults.osc_listen_port)
+            self.update_setting(
+                "osc_relay_enabled",
+                defaults.osc_relay_enabled,
+            )
+            self.update_setting("osc_relay_port", defaults.osc_relay_port)
+        elif category is SettingsCategory.BEHAVIOR:
+            self.update_setting("close_to_tray", defaults.close_to_tray)
+            self.update_setting(
+                "show_tray_close_notice",
+                defaults.show_tray_close_notice,
+            )
+        else:
+            self._settings_state = replace(
+                self._settings_state,
+                notice=SettingsNotice.DEFAULTS_UNAVAILABLE,
+            )
+            self._render_settings()
+
+    def start_ble_scan(self) -> None:
+        if (
+            self._ble_scanner is None
+            or self._ble_scan_stop_event is not None
+            or self._pending_command_count
+            or self._shutdown
+        ):
+            return
+        stop_event = Event()
+        self._ble_scan_stop_event = stop_event
+        self._settings_state = replace(
+            self._settings_state,
+            ble_scan_running=True,
+            notice=SettingsNotice.NONE,
+            notice_detail="",
+        )
+        self._render_settings()
+        self._submit_command(
+            lambda: self._ble_scanner.scan(
+                stop_event,
+                timeout_seconds=8.0,
+            ),
+            action="ble_scan",
+        )
+
+    def cancel_ble_scan(self) -> None:
+        if self._ble_scan_stop_event is not None:
+            self._ble_scan_stop_event.set()
+
+    def confirm_developer_client_id(self) -> None:
+        """Hot-switch to one numeric session-only developer ID."""
+
+        value = self._settings_state.developer_client_id_input
+        if (
+            not self._developer_mode
+            or not value.isdigit()
+            or not 15 <= len(value) <= 25
+        ):
+            self._settings_state = replace(
+                self._settings_state,
+                notice=SettingsNotice.DEVELOPER_ID_INVALID,
+            )
+            self._render_settings()
+            return
+        LOGGER.info("Applying session-only developer Discord Client ID")
+        self._apply_developer_client_id(value)
+
+    def restore_official_client_id(self) -> None:
+        """Hot-switch back to the build's official public ID."""
+
+        if not self._developer_mode:
+            return
+        LOGGER.info("Restoring official Discord Client ID")
+        self._apply_developer_client_id(official_discord_client_id())
 
     def open_manual_input(self) -> None:
         if self._shutdown:
@@ -315,19 +583,42 @@ class QtMainPresenter(QObject):
 
     def set_language(self, language: str) -> None:
         if language in STATUS_TEXT:
-            self._language = language
-            if self._manual_dialog is not None:
-                self._manual_dialog.set_language(language)
-            self._request_snapshot()
+            self._apply_ui_language(language)
 
     def cycle_theme(self) -> None:
         self._theme_index = (self._theme_index + 1) % len(self._themes)
         apply_theme(self._app, self._themes[self._theme_index])
 
+    @property
+    def current_config(self) -> AppConfig:
+        """Return the last successfully persisted complete configuration."""
+
+        return self._settings_base_config
+
+    def suppress_tray_close_notice(self) -> None:
+        """Persist the user's request not to show the close explanation again."""
+
+        if (
+            self._shutdown
+            or not self._settings_base_config.show_tray_close_notice
+            or self._settings_manager is None
+        ):
+            return
+        candidate = replace(
+            self._settings_base_config,
+            show_tray_close_notice=False,
+        )
+        self._submit_command(
+            lambda: self._settings_manager.apply(candidate),
+            action="tray_notice_suppressed",
+        )
+
     def shutdown(self) -> None:
         if self._shutdown:
             return
         self._shutdown = True
+        if self._ble_scan_stop_event is not None:
+            self._ble_scan_stop_event.set()
         self._timer.stop()
         self._runtime.stop(clear_presence=self._clear_presence_on_exit)
         self._command_executor.shutdown(wait=False, cancel_futures=True)
@@ -355,6 +646,32 @@ class QtMainPresenter(QObject):
     def _on_command_finished(self, payload: object) -> None:
         action, result = payload
         self._pending_command_count = max(0, self._pending_command_count - 1)
+        if action == "ble_scan":
+            self._finish_ble_scan(result)
+            return
+        if action == "settings_apply" and isinstance(
+            result,
+            RuntimeSettingsResult,
+        ):
+            self._finish_settings_apply(result)
+            return
+        if action == "tray_notice_suppressed" and isinstance(
+            result,
+            RuntimeSettingsResult,
+        ):
+            if result.ok:
+                self._settings_base_config = result.config
+                self._settings_draft_config = result.config
+                self._settings_state = self._settings_state_from_config(
+                    result.config,
+                    selected_category=self._settings_state.selected_category,
+                )
+            else:
+                LOGGER.warning(
+                    "Could not persist tray close notice preference: %s",
+                    result.message,
+                )
+            return
         if action == "manual_begin":
             self._manual_begin_pending = False
         if isinstance(result, Exception):
@@ -376,6 +693,161 @@ class QtMainPresenter(QObject):
         self._snapshot_pending = True
         future = self._status_executor.submit(self._capture_snapshot)
         future.add_done_callback(self._emit_snapshot)
+
+    def _render_settings(self) -> None:
+        if self._window is not None:
+            self._window.render_settings(self._settings_state)
+
+    def _settings_state_from_config(
+        self,
+        config: AppConfig,
+        *,
+        selected_category: SettingsCategory = SettingsCategory.DATA_SOURCE,
+        notice: SettingsNotice = SettingsNotice.NONE,
+    ) -> SettingsState:
+        return SettingsState(
+            selected_category=selected_category,
+            dirty=config != self._settings_base_config,
+            developer_mode=self._developer_mode,
+            notice=notice,
+            selected_provider=config.selected_provider,
+            mock_mode=config.mock_mode,
+            language=config.language,
+            discord_output_language=config.discord_output_language,
+            theme=config.theme,
+            close_to_tray=config.close_to_tray,
+            show_tray_close_notice=config.show_tray_close_notice,
+            official_client_id=official_discord_client_id(),
+            current_client_id=config.discord_client_id,
+            developer_client_id_input=(
+                self._settings_state.developer_client_id_input
+                if hasattr(self, "_settings_state")
+                else ""
+            ),
+            osc_listen_port=config.osc_listen_port,
+            osc_relay_enabled=config.osc_relay_enabled,
+            osc_relay_port=config.osc_relay_port,
+            ble_device_id=config.ble_device_id,
+            ble_devices=self._ble_devices,
+            ble_scan_running=self._ble_scan_stop_event is not None,
+        )
+
+    def _apply_developer_client_id(self, client_id: str) -> None:
+        if self._pending_command_count or self._settings_manager is None:
+            return
+        candidate = replace(
+            self._settings_base_config,
+            discord_client_id=client_id,
+        )
+        self._settings_draft_config = candidate
+        self._settings_state = self._settings_state_from_config(
+            candidate,
+            selected_category=SettingsCategory.DEVELOPER,
+            notice=SettingsNotice.APPLYING,
+        )
+        self._render_settings()
+        self._submit_command(
+            lambda: self._settings_manager.apply(candidate),
+            action="settings_apply",
+        )
+
+    @staticmethod
+    def _initial_ble_devices(config: AppConfig) -> tuple[BleDeviceOption, ...]:
+        if not config.ble_device_id:
+            return ()
+        return (
+            BleDeviceOption(
+                config.ble_device_id,
+                config.ble_device_name or "Xiaomi Smart Band 10",
+            ),
+        )
+
+    def _merge_current_ble_device(self) -> None:
+        get_device = getattr(self._provider, "get_ble_device", None)
+        if not callable(get_device):
+            return
+        option = get_device()
+        if isinstance(option, BleDeviceOption):
+            self._merge_ble_devices((option,))
+
+    def _merge_ble_devices(
+        self,
+        devices: tuple[BleDeviceOption, ...],
+    ) -> None:
+        merged = {device.device_id: device for device in self._ble_devices}
+        merged.update({device.device_id: device for device in devices})
+        self._ble_devices = tuple(
+            sorted(merged.values(), key=lambda item: item.device_id)
+        )
+
+    def _finish_ble_scan(self, result: object) -> None:
+        self._ble_scan_stop_event = None
+        if isinstance(result, Exception):
+            notice = SettingsNotice.BLE_SCAN_FAILED
+            detail = str(result)
+        elif isinstance(result, BleDeviceScanResult):
+            self._merge_ble_devices(result.devices)
+            if result.cancelled:
+                notice = SettingsNotice.BLE_SCAN_CANCELLED
+            elif result.devices:
+                notice = SettingsNotice.BLE_SCAN_COMPLETE
+            else:
+                notice = SettingsNotice.BLE_SCAN_EMPTY
+            detail = ""
+        else:
+            notice = SettingsNotice.BLE_SCAN_FAILED
+            detail = "Invalid scanner result"
+        self._settings_state = self._settings_state_from_config(
+            self._settings_draft_config,
+            selected_category=self._settings_state.selected_category,
+            notice=notice,
+        )
+        self._settings_state = replace(
+            self._settings_state,
+            notice_detail=detail,
+        )
+        self._render_settings()
+
+    def _finish_settings_apply(self, result: RuntimeSettingsResult) -> None:
+        if result.ok:
+            self._runtime = result.runtime
+            self._service = result.runtime.service
+            self._provider = result.runtime.provider
+            self._mock_mode = result.effective_mock_mode
+            self._settings_base_config = result.config
+            self._settings_draft_config = result.config
+            self._settings_state = self._settings_state_from_config(
+                result.config,
+                selected_category=self._settings_state.selected_category,
+                notice=SettingsNotice.APPLY_SUCCEEDED,
+            )
+            self._apply_ui_language(resolve_ui_language(result.config.language))
+            apply_theme(self._app, ThemeMode(result.config.theme))
+            self._last_error = ""
+        else:
+            self._settings_state = replace(
+                self._settings_state,
+                notice=SettingsNotice.APPLY_FAILED,
+                notice_detail=result.message,
+            )
+        self._render_settings()
+        self._request_snapshot()
+
+    def _apply_ui_language(self, language: str) -> None:
+        if language not in STATUS_TEXT:
+            return
+        self._language = language
+        if self._window is not None:
+            self._window.set_language(language)
+        if self._manual_dialog is not None:
+            self._manual_dialog.set_language(language)
+        self._request_snapshot()
+
+    def _restore_settings_preview(self) -> None:
+        self._apply_ui_language(
+            resolve_ui_language(self._settings_base_config.language)
+        )
+        apply_theme(self._app, ThemeMode(self._settings_base_config.theme))
 
     def _capture_snapshot(self) -> RuntimeSnapshot:
         provider_status = self._provider.get_status()

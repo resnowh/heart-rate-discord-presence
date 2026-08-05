@@ -358,6 +358,163 @@ The architectural refactor must add tests for:
 - Invalid generated JSON never replaces the live configuration.
 - A failed migration leaves the original configuration readable.
 
+### Configurable portable milestone
+
+These tests are required before the planned `0.2.0` portable release:
+
+- [Automated] Settings renders through a controller contract and contains no
+  Provider, Discord, OSC, or persistence business logic.
+- [Automated] The main window replaces its live page with Settings and returns
+  without creating a second top-level window.
+- [Automated] Category and footer controls forward intent to the controller.
+- [Automated] Developer navigation is hidden by default and Settings
+  retranslates at runtime.
+- [Automated] Form rendering does not emit change intent; explicit Provider,
+  Mock, and language edits are forwarded through the controller.
+- [Automated] Presenter maintains separate base and draft configurations,
+  previews language/theme, protects dirty Back navigation, and restores
+  previews on Cancel without configuration I/O.
+- [Automated] Runtime Apply covers non-runtime saves, successful replacement,
+  Pause-before-start, composition failure, startup failure/exception, save
+  failure, and reconstruction of a closed prior runtime.
+- [Automated] Presenter commits a successful asynchronous Apply and keeps a
+  failed candidate editable with the failure detail.
+- [Automated] OSC Receiver preparation reserves a UDP port without receiving,
+  start reuses the reservation, and occupied preparation leaves no live
+  receiver.
+- [Automated] A changed OSC listen port is prepared before old-runtime stop;
+  preparation failure leaves old runtime/configuration untouched, while a
+  same-port non-endpoint change skips conflicting prebind.
+- [Automated] Matching OSC listen and relay endpoints are rejected before any
+  runtime change.
+- Apply validates and remains on Settings; Cancel restores language/theme
+  preview; Back follows the confirmed three-choice unsaved-change flow.
+- Source, Mock, and OSC hot switches preserve a user Pause.
+- Runtime preparation failure restores the old runtime and configuration.
+- A successfully initialized but offline Provider remains selected instead of
+  rolling back.
+- A new OSC port is bound before the old listener is released; occupied-port
+  failure retains the old port.
+- Disabling Mock sends only the newest valid reading after real Discord
+  reconnects.
+- A manual BLE scan runs once for at most 8 seconds, is cancelable, and never
+  changes the current device without selection plus Apply.
+- Only the saved privacy-safe device identity is eligible for automatic
+  reconnect after restart.
+- [Automated 2026-08-03] BLE scan filtering, deduplication, cancellation,
+  privacy-safe identity normalization, saved-device configuration, and
+  Settings controller routing pass without physical Bluetooth hardware.
+- [Automated 2026-08-03] Close-to-tray, direct close-to-exit, close-notice
+  suppression, presentation-only persistence, and English/Japanese tray-menu
+  retranslation pass with Qt's offscreen platform.
+- [Automated 2026-08-03] Portable path creation, write probes, valid legacy
+  migration, fresh-start selection, invalid legacy rejection, log copying,
+  Recycle Bin failure rollback, and preservation of the legacy directory pass
+  entirely in temporary directories with an injected recycler.
+- A source checkout without an official Discord Application ID uses Mock;
+  formal release packaging rejects an empty official ID.
+- `--developer-mode` overrides are session-only and logs never contain the full
+  Client ID.
+- [Automated 2026-08-03] Build-identity validation, persisted override
+  replacement, developer argument removal before Qt parsing, hidden Developer
+  navigation, numeric validation, session runtime application, and Unicode
+  double-null Recycle Bin source buffering pass without Discord or filesystem
+  deletion.
+- [Automated] Configuration writes validate a complete temporary file, retain
+  only the immediately previous valid `.bak`, and restore the prior live and
+  backup bytes after candidate or post-replacement failure.
+- [Automated] A damaged live configuration does not replace the last valid
+  backup; directory-creation errors are reported without changing files.
+- Runtime restoration after an Apply failure remains pending with hot-switch
+  orchestration.
+- The portable build creates only `data` and `logs` in its own writable
+  directory.
+- An unwritable directory fails clearly without `%APPDATA%`,
+  `%LOCALAPPDATA%`, or elevation fallback.
+- Legacy `%APPDATA%` migration validates before activation and retires the old
+  directory through the Recycle Bin only after success.
+
+Latest full automated regression:
+
+```text
+2026-08-03
+pytest: 199 passed in 1.56 s
+```
+
+### PySide6 portable onedir smoke acceptance — 2026-08-03
+
+```text
+build: passed
+files: 286
+package bytes: 124,781,784
+EXE bytes: 3,148,318
+window title: 心率状态
+first-run data/config.json: created and JSON-valid
+first-run logs/heart-rate-presence.log: created
+developer-mode startup: passed
+post-test package data/logs cleanup: passed
+```
+
+The `bleak.backends.corebluetooth`/`objc` collection warning is a macOS-only
+backend warning and does not remove the packaged Windows WinRT backend. Qt's
+Windows platform plugin and all three locale resources were present.
+
+### PySide6 0.2.0 release smoke acceptance — 2026-08-03
+
+```text
+release identity validation: passed
+official Discord Application ID persisted on first run: passed
+build: passed
+files: 286
+package bytes: 124,781,807
+EXE bytes: 3,148,341
+process remained running after five seconds: passed
+first-run data/config.json: created and JSON-valid
+first-run logs/heart-rate-presence.log: created
+post-test package data/logs cleanup: passed
+pytest: 199 passed in 1.56 s
+ruff: passed
+archive: HeartRateDiscordPresence-0.2.0-windows-x64.zip
+archive bytes: 49,965,696
+archive SHA-256: 05720B0E59DA17F633E81E3E50E9ADDD530A94A82ED87CD236CEDF7F7933E8B0
+```
+
+### Packaged HeartRate2OSC-to-Discord acceptance — 2026-08-05
+
+The final `0.2.0` onedir executable was started with the production Discord
+Application ID, Real Mode, and the HeartRate2OSC provider listening on
+`127.0.0.1:9011`.
+
+```text
+local Discord Rich Presence IPC connection: passed
+OSC receiver bind on UDP 9011: passed
+HeartRate2OSC-compatible connection packet: accepted
+HeartRate2OSC-compatible 80 BPM packet: accepted
+Discord Presence update: passed (three logged updates)
+logged source_id: osc-heart-rate2osc
+application remained responsive: passed
+```
+
+No live VRCUtil packet arrived during the 35-second final-package observation,
+so a local protocol-conformant packet was used to verify the packaged parsing
+and Discord-output path. The earlier physical-band coexistence acceptance
+continues to cover the real VRCUtil and Xiaomi Smart Band path.
+
+- Fresh configuration also retires detected legacy data; any failure leaves
+  the old directory intact.
+- Logs rotate at 2 MB with five historical files.
+
+### Paused automatic-update acceptance
+
+Automatic updating is not part of the active milestone. When work resumes, its
+tests must cover the signed-manifest and ZIP-hash trust chain, fixed official
+source, stable/developer channels, skip/postpone behavior, offline updater
+boundaries, program-file-only replacement, rollback, 30-second local health
+handshake, and post-health configuration migration.
+
+Do not add an updater control or claim update support until these tests and the
+remaining signing-private-key custody decision are complete.
+
 ### Scope protection
 
 - No BLE hardware, VRCUtil, VRChat, history, alert, or third-party plugin is

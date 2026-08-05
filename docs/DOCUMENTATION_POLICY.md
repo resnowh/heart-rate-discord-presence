@@ -39,6 +39,9 @@ identical.
    its README only as part of the same reviewed change.
 6. A localized README must not claim a feature, test result, device, or release
    status that is absent from the English canonical README.
+7. `CONFIGURABLE_PORTABLE_MVP.md` is the authoritative contract for the active
+   Settings/portable milestone and the paused automatic-update design. README
+   files must distinguish planned behavior from the current build.
 
 ## Technical documents
 

@@ -1,6 +1,81 @@
 # Current TODO
 
-## Current milestone: physical-device core chain
+## Current milestone: configurable portable PySide6 application
+
+The Provider-to-Discord application core and VRCUtil coexistence chain are
+working. The active priority is now the program body, not automatic updating.
+The authoritative behavior contract is
+[`CONFIGURABLE_PORTABLE_MVP.md`](CONFIGURABLE_PORTABLE_MVP.md).
+
+Implementation order:
+
+1. [Form slice completed 2026-08-03] Replaced the PySide6 Settings message-box
+   placeholder with an in-window page, framework-neutral `SettingsState`,
+   narrow `SettingsController`, category navigation, and
+   Apply/Cancel/Back/Restore intent forwarding. Added draft controls for
+   Provider, Mock mode, GUI language, Discord language, and theme. Language
+   and theme preview immediately and Cancel restores their base values.
+2. [Core completed 2026-08-03] Added UI-independent `ConfigStore` and
+   `JsonConfigStore` boundaries with complete candidate serialization,
+   reread/validation, atomic replacement, one immediately previous valid
+   `config.json.bak`, temporary-file cleanup, and restoration of both live and
+   backup bytes after failure. The current settings transaction now uses this
+   store.
+3. [Core completed 2026-08-03] Connected Provider, Mock mode, GUI language,
+   Discord language, and theme to transactional persistence and runtime
+   replacement. Candidate composition/start/save failures restore the prior
+   configuration and runtime; closed OSC runtimes are rebuilt from the old
+   configuration, and a user's Pause is active before a candidate Provider
+   starts.
+4. [Completed 2026-08-03] Added OSC listen port, raw-relay toggle, and VRChat
+   relay-port controls. A changed listen port is reserved before the old
+   listener is released; occupied ports leave the old runtime and
+   configuration untouched. Matching listen/relay endpoints are rejected.
+5. [Completed 2026-08-03] Persisted privacy-safe BLE device selection and
+   added a one-round, cancelable 8-second manual scan control. Scan results
+   only update the candidate list; the active device changes after explicit
+   selection plus Apply.
+6. [Completed 2026-08-03] Added localized system-tray lifecycle. Close
+   defaults to minimize, the first explanation can be suppressed and restored
+   from Behavior settings, double-click restores the window, and tray Exit
+   performs normal application cleanup without a second confirmation.
+7. [Core completed 2026-08-03] Moved configuration and bounded rotating logs
+   to `data` and `logs` beside the application. Added startup write probes,
+   localized blocking errors, explicit `%APPDATA%` migrate/fresh choice,
+   configuration validation, log copying, Recycle Bin retirement, and
+   portable rollback on failure. Packaged Windows acceptance remains.
+8. [Completed 2026-08-03] Added the build identity
+   boundary, ordinary-user override removal, session-only `--developer-mode`,
+   read-only official/current ID fields, immediate temporary switch/restore,
+   ID-redacted logging, formal `-Release` build validation, and the public
+   official Heart Rate Monitor Application ID.
+9. [Release package completed 2026-08-03] PySide6 `onedir` builds cleanly and
+   launches with Qt platform plugins, three locales, BLE dependencies,
+   developer mode, portable logs, and first-run `data/config.json`. The test
+   package contains 286 files and about 124.8 MB. Version `0.2.0`, official
+   ID validation, fresh-package startup smoke acceptance, and a clean
+   Windows x64 ZIP are complete.
+10. [Completed 2026-08-05] The final packaged executable connected to the
+    local Discord client, bound the HeartRate2OSC ingress port, parsed a
+    protocol-conformant 80 BPM sample, and logged three real Rich Presence
+    updates. The clean `0.2.0` ZIP remains the minimum deliverable.
+
+Current verification baseline:
+
+```text
+2026-08-03
+pytest: 199 passed
+ruff: passed
+git diff --check: passed
+```
+
+Not in the active milestone:
+
+- automatic-update implementation;
+- installer, one-file executable, or registry integration;
+- history, alerts, new device families, autostart, or multi-output.
+
+## Completed milestone: physical-device core chain
 
 1. [Completed] Update `HeartRateService._on_reading()` to validate and publish
    automatic Provider readings.
@@ -115,8 +190,8 @@ Implementation status:
 6. [Completed] Select this runtime from the production Qt composition root when
    `selected_provider` is `osc-heart-rate2osc`; keep the current BLE path
    unchanged for `ble-standard`.
-7. [Next] Expose source selection and OSC values in the PySide6 settings
-   window.
+7. [Next milestone] Expose source selection and OSC values in the PySide6
+   in-window settings page.
 8. [Completed 2026-08-03] Real band, VRCUtil, this application, Discord, and
    VRChat coexist successfully. The application received live BPM on `9011`,
    updated real Discord Presence, relayed HeartRate2OSC value/connection
@@ -136,8 +211,9 @@ OSC destination as `9011`. Port conflicts must be shown as errors.
 3. [Completed] Add the separate manual-debug takeover window.
 4. [Completed] Implement BLE disconnect, one-minute reconnect, and the
    10-second stale-reading timeout.
-5. [Built; user visual controls check pending] Build and validate a PyInstaller
-   `onedir` package.
+5. [Built; replacement release package pending] The PyInstaller `onedir` test
+   package passed launch and live-chain checks. A user-facing `0.2.0` portable
+   package follows the settings/storage milestone.
 
 Production Qt entry:
 
@@ -148,7 +224,9 @@ Production Qt entry:
 The production presenter automatically starts the verified BLE-to-Discord
 composition, polls core state off the GUI thread, keeps acquisition active
 while output is paused, and performs configured cleanup on application exit.
-The settings button remains an explicit placeholder until the settings stage.
+The settings button now opens the in-window settings skeleton. Category
+controls, persistence, and runtime switching remain part of the current
+settings milestone.
 
 Live Qt acceptance on 2026-08-01:
 
@@ -280,13 +358,41 @@ Manual debug behavior now implemented:
 - Core Pause/Resume behavior that keeps acquisition active while Presence is
   cleared.
 
-## Deferred after MVP
+## Paused automatic-update follow-up
+
+The design interview covered source trust, user consent, rollback, and startup
+health checks. Implementation is paused at the user's request until the program
+body is complete.
+
+Confirmed direction:
+
+- official GitHub Releases is the fixed production source;
+- ordinary users receive stable releases and cannot edit the source;
+- developer mode may temporarily test prereleases or a test source;
+- automatic checks occur after a 10-second startup delay and every 24 hours;
+- users may postpone or skip a version; updates are never forced;
+- download/verification run without stopping the live heart-rate chain;
+- installation requires explicit restart confirmation;
+- a repository-built offline updater replaces only application files and rolls
+  back failed updates;
+- a signed manifest and ZIP SHA-256 are both required;
+- startup health has a 30-second local-only deadline;
+- configuration migration begins only after the new version passes startup
+  health.
+
+Unresolved before this work resumes:
+
+- custody and operational rotation of the release-signing private key.
+
+See the complete paused design in
+[`CONFIGURABLE_PORTABLE_MVP.md`](CONFIGURABLE_PORTABLE_MVP.md).
+
+## Deferred after configurable portable MVP
 
 - Additional device families and multiple simultaneous configured devices.
-- Production OSC/VRCUtil compatibility provider and transparent VRChat relay;
-  the tested core exists, while production configuration, UI composition, and
-  live VRChat acceptance remain.
 - History and statistics.
 - Abnormal-reading evaluation and final Discord warning copy.
-- Autostart, installer/signing, automatic updates, and emergency controls in
-  the manual dialog.
+- Configurable Discord publishing frequency, up to one update per minute.
+- Autostart, installer, Authenticode signing, and emergency controls in the
+  manual dialog.
+- Automatic updates, after the paused signing-key decision is resumed.

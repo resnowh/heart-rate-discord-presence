@@ -95,13 +95,13 @@ UI 移行期間中は、従来の Tkinter 手動入力アプリも利用でき�
 ユーザー設定の保存先：
 
 ```text
-%APPDATA%\HeartRateDiscordPresence\config.json
+<アプリのフォルダー>\data\config.json
 ```
 
 サンプルから設定を作成：
 
 ```powershell
-$ConfigDir = Join-Path $env:APPDATA "HeartRateDiscordPresence"
+$ConfigDir = Join-Path (Get-Location) "data"
 New-Item -ItemType Directory -Force -Path $ConfigDir
 Copy-Item .\config.example.json (Join-Path $ConfigDir "config.json")
 ```
@@ -117,6 +117,7 @@ Copy-Item .\config.example.json (Join-Path $ConfigDir "config.json")
   "clear_presence_on_exit": true,
   "language": "auto",
   "discord_output_language": "follow_ui",
+  "theme": "system",
   "selected_provider": "ble-standard",
   "osc_compatibility_enabled": false,
   "osc_listen_host": "127.0.0.1",
@@ -137,19 +138,21 @@ Copy-Item .\config.example.json (Join-Path $ConfigDir "config.json")
 Real Mode では Discord Application ID（Client ID）を使用します。これは
 パスワードではなく、Discord アカウントへのアクセス権も与えません。
 
-ソース版の設定手順：
+正式リリースと現在のソースには共通の公開公式 Application ID を同梱し、
+一般ユーザーは変更できません。Discord がなくても Mock Mode でテストできます。
 
-1. [Discord Developer Portal](https://discord.com/developers/applications)
-   を開きます。
-2. Application を作成または選択します。
-3. **Application ID** をコピーします。
-4. ユーザー設定の `discord_client_id` に入力します。
-5. `mock_mode` を `false` にします。
-6. Discord デスクトップクライアントを起動してから本アプリを起動します。
+開発者は現在のプロセスだけで別の数字 ID をテストできます。
+
+```powershell
+.\.venv\Scripts\python.exe -m heart_rate_presence.ui_qt.application --developer-mode
+```
+
+Developer 設定では公式 ID と現在の ID を表示し、一時 ID の適用と公式 ID
+への復元ができます。一時 ID は `config.json` に保存されません。
+`build_identity.py` の公式 ID が未設定または無効な場合、正式リリースビルドは
+停止します。
 
 このプロジェクトのどこにも Discord ユーザー Token を入力しないでください。
-将来の公式配布版にはプロジェクト所有者の Application ID を同梱できるため、
-一般ユーザーが個別に Discord Application を作る必要はありません。
 
 Discord の画像アセットは任意です。画像がなくても Presence は動作します。
 
@@ -198,8 +201,21 @@ NFC で検証済みです。通常、1 台の BLE デバイスを同時に利用
 互換アプリが起動していない状態で VRChat が VRCUtil を直接受信する必要が
 ある場合は、VRCUtil の Send ポートを `9000` に戻してください。
 
-現在、入力元と OSC の設定は JSON で行います。PySide6 の設定ページは
-今後実装予定です。
+PySide6 の設定ページでは、Provider、Mock モード、UI 言語、Discord 言語、
+テーマを保存して実行中に切り替えられます。言語とテーマはプレビューして
+キャンセルできます。構成、起動、保存に失敗した場合は、以前の設定とランタイム
+を復元します。OSC ページでは HeartRate2OSC の受信ポート、元パケットの転送、
+VRChat 転送ポートを設定できます。
+
+BLE 直接接続の設定では、最大 8 秒の手動スキャンを 1 回実行でき、途中で
+停止できます。スキャン中も現在の接続は維持されます。検出したバンドは、
+選択して **適用** が成功した後にだけ切り替わります。設定には生の Bluetooth
+アドレスではなく、プライバシーに配慮した識別子のダイジェストを保存します。
+
+メイン画面を閉じると、既定ではシステムトレイへ最小化され、心拍数の監視と
+Discord 出力は継続します。初回は説明を表示し、次回から非表示にできます。
+「アプリの動作」設定で説明を再表示するか、閉じると終了する動作へ変更できます。
+トレイアイコンをダブルクリックすると画面を復元し、「終了」で安全に終了します。
 
 ### 手動デバッグ
 
@@ -246,11 +262,16 @@ Mock Mode は Discord に接続せず、送信予定だった Presence を記録
 
 ```text
 設定：
-%APPDATA%\HeartRateDiscordPresence\config.json
+<アプリのフォルダー>\data\config.json
 
 ログ：
-%APPDATA%\HeartRateDiscordPresence\logs\heart-rate-presence.log
+<アプリのフォルダー>\logs\heart-rate-presence.log
 ```
+
+初回起動時に `%APPDATA%\HeartRateDiscordPresence` が見つかると、旧データを
+移行するか新しい設定を使用するか選択します。成功後、旧フォルダーは Windows
+のごみ箱へ移動します。失敗した場合はポータブル側を復元し、旧フォルダーを
+そのまま残します。
 
 Discord Token、アカウントデータベース、クラウドサービスは使用しません。
 
@@ -324,11 +345,23 @@ Windows が「不明な発行元」と表示する場合があります。
 不要です。BLE 直接接続、手動デバッグ、Mock Mode は VRChat と VRCUtil
 から独立しています。VRCUtil は任意の互換 Provider です。
 
+## 次のマイルストーン
+
+次のリリースではアプリ本体を優先します。メインウィンドウ内の PySide6
+設定センター、BLE デバイス選択の保存、入力元・Mock・OSC のトランザクション
+切り替え、アプリディレクトリ内の `data` と `logs`、Windows x64
+ポータブル ZIP を実装します。
+
+これは承認済みの計画であり、現在提供済みの動作ではありません。現在の
+ビルドは上記の設定パスを引き続き使用します。自動更新の設計調査は完了して
+いますが、設定可能なポータブル版が完成するまで実装を停止します。
+
 ## プロジェクト文書
 
 - [製品要件](docs/PRODUCT_REQUIREMENTS.md)
 - [アーキテクチャ](docs/ARCHITECTURE.md)
 - [開発計画](docs/DEVELOPMENT_PLAN.md)
+- [設定可能なポータブル MVP](docs/CONFIGURABLE_PORTABLE_MVP.md)
 - [テスト計画](docs/TEST_PLAN.md)
 - [PySide6 移行](docs/PYSIDE6_MIGRATION.md)
 - [VRCUtil 統合](docs/VRCUTIL_INTEGRATION.md)
@@ -340,7 +373,8 @@ Windows が「不明な発行元」と表示する場合があります。
 
 ## 既知の制限
 
-- PySide6 設定ページでは、まだ Provider と OSC を設定できません。
+- 現在の OSC ページではループバックアドレスと OSC パスを固定し、受信・転送
+  ポートと転送の有効化のみを設定できます。
 - 現在の PyInstaller 出力はテストパッケージで、署名済みインストーラーでは
   ありません。
 - BLE 直接接続は現在 Xiaomi Smart Band 10 NFC でのみ検証済みです。
