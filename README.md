@@ -356,14 +356,14 @@ VRCUtil. VRCUtil is an optional compatibility Provider.
 
 ## Next milestone
 
-The next release focuses on the program body: an in-window PySide6 settings
-center, saved BLE-device selection, transactional source/Mock/OSC switching,
-portable `data` and `logs` directories, and a Windows x64 portable ZIP.
+Version `0.2.0` completed the configurable portable PySide6 application:
+in-window settings, saved BLE-device selection, transactional
+source/Mock/OSC switching, portable `data` and `logs`, and a Windows x64 ZIP.
 
-These are approved plans, not current behavior. Current builds still use the
-configuration paths documented above. Automatic updating has been designed but
-its implementation is paused until the configurable portable application is
-complete.
+The next feature milestone has not been selected. Automatic updating remains
+paused pending a separate signing-key decision. Other candidates are listed in
+the current TODO and include history/statistics, alerts, and more device
+families.
 
 ## Project documentation
 
@@ -382,7 +382,7 @@ complete.
 
 - The current OSC page keeps loopback hosts and OSC address paths fixed; only
   listen/relay ports and relay enablement are exposed.
-- The current PyInstaller output is a test package, not a signed installer.
+- The current release is an unsigned portable ZIP, not a signed installer.
 - Direct BLE support is currently validated only with Xiaomi Smart Band 10
   NFC.
 - Heart-rate alerts, history statistics, and medical-warning wording remain
