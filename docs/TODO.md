@@ -1,6 +1,6 @@
 # Current TODO
 
-## Current milestone: configurable portable PySide6 application
+## Completed milestone: configurable portable PySide6 application
 
 The Provider-to-Discord application core and VRCUtil coexistence chain are
 working. The active priority is now the program body, not automatic updating.
@@ -39,11 +39,12 @@ Implementation order:
    defaults to minimize, the first explanation can be suppressed and restored
    from Behavior settings, double-click restores the window, and tray Exit
    performs normal application cleanup without a second confirmation.
-7. [Core completed 2026-08-03] Moved configuration and bounded rotating logs
+7. [Completed 2026-08-08] Moved configuration and bounded rotating logs
    to `data` and `logs` beside the application. Added startup write probes,
    localized blocking errors, explicit `%APPDATA%` migrate/fresh choice,
    configuration validation, log copying, Recycle Bin retirement, and
-   portable rollback on failure. Packaged Windows acceptance remains.
+   portable rollback on failure. Packaged Windows and downloaded-release
+   first-run acceptance passed.
 8. [Completed 2026-08-03] Added the build identity
    boundary, ordinary-user override removal, session-only `--developer-mode`,
    read-only official/current ID fields, immediate temporary switch/restore,
@@ -63,10 +64,11 @@ Implementation order:
 Current verification baseline:
 
 ```text
-2026-08-03
+2026-08-08
 pytest: 199 passed
 ruff: passed
 git diff --check: passed
+GitHub release: v0.2.0 published and download smoke-tested
 ```
 
 Not in the active milestone:
@@ -190,8 +192,8 @@ Implementation status:
 6. [Completed] Select this runtime from the production Qt composition root when
    `selected_provider` is `osc-heart-rate2osc`; keep the current BLE path
    unchanged for `ble-standard`.
-7. [Next milestone] Expose source selection and OSC values in the PySide6
-   in-window settings page.
+7. [Completed 2026-08-03] Exposed source selection and OSC values in the
+   PySide6 in-window settings page.
 8. [Completed 2026-08-03] Real band, VRCUtil, this application, Discord, and
    VRChat coexist successfully. The application received live BPM on `9011`,
    updated real Discord Presence, relayed HeartRate2OSC value/connection
@@ -211,9 +213,9 @@ OSC destination as `9011`. Port conflicts must be shown as errors.
 3. [Completed] Add the separate manual-debug takeover window.
 4. [Completed] Implement BLE disconnect, one-minute reconnect, and the
    10-second stale-reading timeout.
-5. [Built; replacement release package pending] The PyInstaller `onedir` test
-   package passed launch and live-chain checks. A user-facing `0.2.0` portable
-   package follows the settings/storage milestone.
+5. [Completed 2026-08-08] The PyInstaller `onedir` package passed launch and
+   live-chain checks. The user-facing `0.2.0` portable ZIP was published on
+   GitHub and passed a fresh download, extraction, and first-start test.
 
 Production Qt entry:
 
@@ -224,9 +226,8 @@ Production Qt entry:
 The production presenter automatically starts the verified BLE-to-Discord
 composition, polls core state off the GUI thread, keeps acquisition active
 while output is paused, and performs configured cleanup on application exit.
-The settings button now opens the in-window settings skeleton. Category
-controls, persistence, and runtime switching remain part of the current
-settings milestone.
+The settings button opens the completed in-window settings center. Category
+controls, persistence, and transactional runtime switching are implemented.
 
 Live Qt acceptance on 2026-08-01:
 
@@ -322,8 +323,8 @@ BLE lifecycle behavior now implemented:
 - reconnect only the device identity confirmed during this process;
 - stop scanning and report no available device after the bounded round fails.
 
-Persisting the selected device identity across application restarts remains
-part of the settings/configuration stage.
+The selected device identity is persisted across application restarts without
+storing the raw BLE address.
 
 Stale-reading behavior now implemented:
 
